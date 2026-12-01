@@ -52,7 +52,7 @@ class StatusController(
         val rows = environments.joinToString("\n") { view ->
             """
             <tr class="${view.state.name.lowercase()}">
-              <td>${escape(view.name)}<div class="note">${escape(view.description)}</div></td>
+              <td><a class="environment" href="/status/environment/${URLEncoder.encode(view.name, StandardCharsets.UTF_8)}" title="Tools of this environment">${escape(view.name)}</a><div class="note">${escape(view.description)}</div></td>
               <td>${view.type}</td>
               <td class="state">${view.state}<form method="post" action="/status/check/${URLEncoder.encode(view.name, StandardCharsets.UTF_8)}">${if (view.credentialRefusal == null) """<button type="submit" class="small" title="Check this environment now">Check</button>""" else """<button type="submit" class="small" title="Sign in once with the configured credentials">Try once</button>"""}</form></td>
               <td>${time(view.since)}</td>
@@ -155,63 +155,7 @@ class StatusController(
               <meta charset="utf-8">
               <meta http-equiv="refresh" content="$reloadSeconds">
               <title>MCP Hub status</title>
-              <style>
-                body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; color: #1b1b1b; }
-                h1 { font-size: 1.2rem; margin: 0 0 1rem; }
-                table { border-collapse: collapse; width: 100%; }
-                th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
-                th { font-weight: 600; color: #555; }
-                .state { font-weight: 600; }
-                tr.up .state { color: #197d3a; }
-                tr.down .state { color: #b3261e; }
-                tr.connecting .state { color: #8a6d00; }
-                .note { color: #6b6b6b; font-size: .85em; }
-                .note.error { color: #b3261e; }
-                .note.warning { color: #8a6d00; }
-                header { display: flex; align-items: center; gap: 1rem; margin: 0 0 1rem; }
-                header h1 { margin: 0; }
-                .probe { color: #6b6b6b; display: flex; align-items: center; gap: .4rem; }
-                .version { color: #6b6b6b; font-size: .9em; margin-left: auto; }
-                .version a { color: inherit; }
-                .spinner { width: .9em; height: .9em; border: 2px solid #c9c9c9; border-top-color: #555;
-                  border-radius: 50%; animation: spin .8s linear infinite; }
-                @keyframes spin { to { transform: rotate(360deg); } }
-                @property --elapsed { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-                .countdown { width: .9em; height: .9em; border-radius: 50%;
-                  background: conic-gradient(#555 var(--elapsed), #d6d6d6 0); animation: countdown linear forwards; }
-                @keyframes countdown { to { --elapsed: 100%; } }
-                @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
-                h2 { font-size: 1rem; margin: 2rem 0 .5rem; }
-                .banner { display: flex; align-items: center; gap: .6rem; margin: 0 0 1rem; padding: .6rem .8rem;
-                  border: 1px solid #e6c65c; border-radius: 6px; background: #fff8dc; }
-                .banner .button, .banner form { margin-left: auto; }
-                .banner.refused { border-color: #e0a19c; background: #fdecea; }
-                button.small { display: block; margin-top: .25rem; padding: 0 .45rem; font-size: .8em; font-weight: normal; }
-                tr.signed_in .state { color: #197d3a; }
-                tr.sign_in_required .state { color: #b3261e; }
-                tr.signed_out .state { color: #8a6d00; }
-                form { margin: 0; }
-                .button, button { font: inherit; padding: .2rem .7rem; border: 1px solid #b9b9b9; border-radius: 4px;
-                  background: #f4f4f4; color: inherit; text-decoration: none; cursor: pointer; }
-                @media (prefers-color-scheme: dark) {
-                  body { background: #16171a; color: #e7e7e7; }
-                  th, td { border-bottom-color: #2e3033; }
-                  th, .note { color: #a0a0a0; }
-                  tr.up .state { color: #62c37d; }
-                  tr.down .state { color: #ef7a72; }
-                  tr.connecting .state { color: #d9b03a; }
-                  tr.signed_in .state { color: #62c37d; }
-                  tr.sign_in_required .state { color: #ef7a72; }
-                  tr.signed_out .state { color: #d9b03a; }
-                  .button, button { background: #26282c; border-color: #3a3d42; }
-                  .countdown { background: conic-gradient(#bbb var(--elapsed), #3a3d42 0); }
-                  .banner { background: #2f2a17; border-color: #6b5a1e; }
-                  .banner.refused { background: #3a1d1b; border-color: #7a3530; }
-                  .note.error { color: #ef7a72; }
-                  .note.warning { color: #d9b03a; }
-                  .spinner { border-color: #3a3d42; border-top-color: #bbb; }
-                }
-              </style>
+              <style>$STATUS_PAGE_STYLE</style>
             </head>
             <body>
               <header>
@@ -228,22 +172,7 @@ class StatusController(
                 $rows
               </table>
               $entraSection
-              <script>
-                // The server knows neither the reader's language nor time zone; the browser does. A time
-                // reads as how long ago or how soon it is, with the exact moment shown on hover.
-                const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-                const units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
-                for (const element of document.querySelectorAll('time.exact[datetime]')) {
-                  element.textContent = new Date(element.dateTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-                }
-                for (const element of document.querySelectorAll('time[datetime]:not(.exact)')) {
-                  const moment = new Date(element.dateTime);
-                  const seconds = Math.round((moment.getTime() - Date.now()) / 1000);
-                  const [unit, size] = units.find(([, length]) => Math.abs(seconds) >= length) ?? units[units.length - 1];
-                  element.textContent = relative.format(Math.round(seconds / size), unit);
-                  element.title = moment.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
-                }
-              </script>
+              <script>$RELATIVE_TIME_SCRIPT</script>
             </body>
             </html>
         """.trimIndent()
@@ -258,13 +187,4 @@ class StatusController(
         val error = file.lastError?.let { """<div class="note error">${escape(it)}</div>""" } ?: ""
         return """${escape(file.path)}<div class="note">$written</div>$error"""
     }
-
-    /** Readable without script as ISO-8601; the script on the page rewrites it in the reader's own format. */
-    private fun time(instant: String?) =
-        instant?.let { """<time datetime="${escape(it)}">${escape(it)}</time>""" } ?: "—"
-
-    private fun escape(value: String) = value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
 }

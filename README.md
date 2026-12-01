@@ -592,6 +592,7 @@ why.
 |---|---|
 | <http://127.0.0.1:8282/status> | The running version, linked to its release, and when it was built, with a banner when GitHub has a newer release. Every environment with its state, since when it holds, access mode, pool usage and last error, and every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. *Check now* checks every environment at once and *Check* one of them; while a check runs the page reloads every 2 seconds, otherwise every 10, and times read as how long ago or how soon they are, in your browser's language. `/` redirects here. |
 | <http://127.0.0.1:8282/status.json> | The same as JSON, for scripts and monitoring. |
+| `/status/environment/<name>` | Opened by an environment's name on the status page: its type, description, access (for Jira the writable projects) and every tool a client can use on it, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. Writing tools on a read-only environment are marked unavailable. |
 
 ### Refused credentials
 
