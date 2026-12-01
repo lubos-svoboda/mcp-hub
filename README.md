@@ -4,8 +4,8 @@
 [![Version](https://img.shields.io/github/v/tag/lubos-svoboda/mcp-hub?sort=semver&label=version)](https://github.com/lubos-svoboda/mcp-hub/pkgs/container/mcp-hub)
 
 One long-running [MCP](https://modelcontextprotocol.io) server that gives AI assistants access
-to several Oracle and PostgreSQL databases, Grafana instances, Harbor registries and JFrog
-Artifactory instances through a
+to several Oracle and PostgreSQL databases, Grafana instances, Harbor registries, JFrog
+Artifactory instances and Jira Cloud sites through a
 single set of tools,
 shared by every client session on the machine.
 
@@ -16,9 +16,10 @@ shared by every client session on the machine.
   one.
 - **Shared by every session.** The server speaks streamable HTTP, so every editor window and
   every assistant session on the machine uses the same process and the same connections.
-- **Five kinds of environment:** Oracle, PostgreSQL, Grafana (logs from Loki and the Grafana HTTP
-  API), Harbor (image versions, their tags and scan results) and JFrog Artifactory (image tags,
-  Maven versions and AQL searches), all configured in one list.
+- **Six kinds of environment:** Oracle, PostgreSQL, Grafana (logs from Loki and the Grafana HTTP
+  API), Harbor (image versions, their tags and scan results), JFrog Artifactory (image tags,
+  Maven versions and AQL searches) and Jira Cloud (a whole issue in one call, JQL searches,
+  comments, edits, transitions, links, worklogs and attachments), all configured in one list.
 - **Microsoft Entra ID sign-in for Azure Database for PostgreSQL.** Sign in once on the status
   page; the server renews the access token on its own, so no connection drops when a token
   expires and nothing needs reconnecting.
@@ -105,9 +106,9 @@ mcp-hub:
 
 | Property | Required | Purpose |
 |---|---|---|
-| `type` | yes | `ORACLE`, `POSTGRESQL`, `GRAFANA`, `HARBOR` or `ARTIFACTORY`. Selects how the environment is reached. |
+| `type` | yes | `ORACLE`, `POSTGRESQL`, `GRAFANA`, `HARBOR`, `ARTIFACTORY` or `JIRA`. Selects how the environment is reached. |
 | `description` | yes | Shown to the assistant by `list_environments`. See [writing a description](#writing-a-description). |
-| `url` | yes | JDBC URL of a database, or base address of a Grafana instance, a Harbor registry or an Artifactory. |
+| `url` | yes | JDBC URL of a database, or base address of a Grafana instance, a Harbor registry, an Artifactory or a Jira site. |
 | `read-only` | no | `true` by default. Only `false` lets the writing tools change anything. |
 | `authentication` | no | `PASSWORD` by default. `ENTRA` signs a PostgreSQL environment in with Microsoft Entra ID; see [Microsoft Entra ID](#microsoft-entra-id). |
 | `entra-account` | with `ENTRA` | The entry under `mcp-hub.entra-accounts` to sign in with. |
@@ -385,6 +386,76 @@ ARTIFACTORY:
 - `artifactory_api_request` accepts plain-text answers too, because some endpoints, such as
   `/artifactory/api/search/latestVersion`, give no JSON.
 
+### Jira
+
+```yaml
+JIRA:
+  type: JIRA
+  description: Issues of the shop team. Use it for tickets, their comments, worklogs and attachments.
+  url: https://example.atlassian.net/
+  username: you@example.com
+  token: ${JIRA_TOKEN}
+  read-only: false
+  projects: [SHOP]
+```
+
+- `username` is the e-mail address of your Atlassian account and `token` an
+  [API token](https://id.atlassian.com/manage-profile/security/api-tokens) of it, sent together as
+  `Authorization: Basic`. The tools see and change what you may.
+- The tools speak REST API version 2, whose descriptions and comments are plain
+  [wiki markup](https://jira.atlassian.com/secure/WikiRendererHelpAction.jspa?section=all)
+  (`h2.`, `*bold*`, `{code}`), not the JSON tree of Atlassian Document Format that version 3 uses.
+  Write them as wiki markup, not Markdown.
+- `get_jira_issue` reads the issue, its remote links and its children at the same time and returns
+  them as one answer without empty fields, links and icons: users, statuses, priorities and
+  options as their names, custom fields under their names.
+- The probe asks who the token belongs to (`/rest/api/2/myself`). A refused token stops the hub
+  from signing in, as for a database, because Jira Cloud answers a run of failed sign-ins with a
+  CAPTCHA that only a sign-in in a browser clears; see [refused credentials](#refused-credentials).
+- When Jira limits the rate of requests (HTTP 429), a read is tried once more if Jira asks to wait
+  at most 5 seconds; a change is never repeated, and the error says how long to wait.
+- `projects` is required for a writable environment: the writing tools change issues of these
+  projects only and refuse anything else before it reaches Jira. `jira_api_write` sends only a
+  request whose issues it can tell: a path under `/rest/api/2/issue/<key>` or
+  `/rest/agile/1.0/issue/<key>`, creating an issue, adding or removing a link (asking Jira which
+  issues the link joins), and the Agile endpoints that move the issues listed in the body to a
+  sprint, the backlog or an epic. Everything else, an issue named by its numeric id, an attachment,
+  a filter or a sprint itself, is refused.
+- Comments a service desk keeps from the customer carry `"internal": true`.
+- `find_similar_jira_issues` asks Atlassian's GraphQL gateway (`/gateway/api/graphql`) for the issues
+  Rovo's graph inference finds alike, the same query `twg jira workitem similar` sends. The REST API
+  has no such search. It is not a public API: Atlassian may change it without notice.
+- `search_jira_issues` says on its first page about how many issues match in all, which Jira counts
+  separately from an index that may lag a few seconds. `get_jira_issue` reads up to 10 issues at
+  once. `jira_api_request` sends a body as POST only to the endpoints that read through one:
+  `issue/bulkfetch`, `search/approximate-count` and `jql/parse`.
+- A new description replaces the old one whole, and Jira does not refuse a change someone else made
+  meanwhile, so read the issue before changing it. Labels and components are added and removed
+  one by one instead, so values others set stay.
+
+Attachments pass through one folder shared by every Jira environment, set under `mcp-hub.jira`:
+
+```yaml
+mcp-hub:
+  jira:
+    attachment-dir: /attachments
+    client-attachment-dir: C:/Users/you/jira-files
+```
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `attachment-dir` | none | The folder, as the server sees it. Without it the attachment tools are off. It must exist and be writable, or the server does not start. |
+| `client-attachment-dir` | none | The same folder as clients see it, when the server runs in Docker. Paths in answers use it, and a file to upload may be named by it. |
+| `max-attachment-bytes` | 52428800 | Largest file uploaded or downloaded. |
+| `download-retention-hours` | 24 | Downloads older than this are deleted, checked every hour. |
+
+- `download_jira_attachment` saves into `downloads/` inside the folder, named after the
+  attachment's id, which Jira never reuses, so client sessions sharing the server never overwrite
+  each other's files. A file is written under a temporary name first, so nobody reads half of it,
+  and an attachment already there is not fetched again.
+- `upload_jira_attachment` takes a file anywhere in the folder and deletes it once Jira holds it;
+  a failed upload leaves it in place. A path leading out of the folder, a link included, is refused.
+
 ### Limits and pool sizing
 
 Every value below has a built-in default. Override it for all environments under
@@ -452,9 +523,24 @@ A few settings apply to the whole server and sit directly under `mcp-hub`:
 | `list_artifactory_maven_versions` | Artifactory | Versions of one Maven artifact, in all repositories or in one. |
 | `artifactory_aql_search` | Artifactory | Runs an AQL query, narrowed by an optional jq expression. |
 | `artifactory_api_request` | Artifactory | Reads any Artifactory REST API endpoint, narrowed by an optional jq expression. |
+| `get_jira_issue` | Jira | Up to 10 issues whole: filled fields, description, links, subtasks and children, attachments, remote links, comments, worklogs and the transitions available now; the history on request. |
+| `search_jira_issues` | Jira | One page of a JQL search in TOON, with about how many issues match and the token of the next page. |
+| `list_jira_worklogs` | Jira | Worklogs of one issue, optionally of a period, with their total in hours. |
+| `find_similar_jira_issues` | Jira | Issues alike in meaning to one issue, as Atlassian Rovo ranks them, with a score. |
+| `download_jira_attachment` | Jira | Saves an attachment into the attachment folder and returns its path. |
+| `jira_api_request` | Jira | Reads any Jira REST API endpoint, narrowed by an optional jq expression. |
+| `create_jira_issue` | writable Jira | Creates an issue. |
+| `update_jira_issue` | writable Jira | Changes fields of an issue; labels and components are added and removed one by one. |
+| `transition_jira_issue` | writable Jira | Moves an issue through one of its transitions. |
+| `comment_jira_issue` | writable Jira | Adds, changes or deletes a comment. |
+| `link_jira_issues` | writable Jira | Links two issues or removes a link. |
+| `worklog_jira_issue` | writable Jira | Logs work or deletes a worklog. |
+| `upload_jira_attachment` | writable Jira | Attaches a file from the attachment folder and deletes it there. |
+| `delete_jira_attachment` | writable Jira | Deletes an attachment. |
+| `jira_api_write` | writable Jira | Changes anything else through the Jira REST API. |
 
 Each tool carries the MCP hints `readOnlyHint` and `destructiveHint`, so a client can ask for
-confirmation before the two writing tools run.
+confirmation before a writing tool runs.
 
 A query answer lists the column names once and every row as an array of values, which costs far
 fewer tokens than repeating the names on every row:
@@ -525,6 +611,10 @@ stops signing in to it:
   attempt; *Check now* leaves refused environments alone. `list_environments` and `status.json`
   report the refusal as `credentialRefusal`.
 - After correcting `secrets.env`, restart the server, or press *Try once*.
+
+A Jira environment is guarded the same way: Jira's HTTP 401, or its demand for a CAPTCHA
+(`X-Seraph-LoginReason: AUTHENTICATION_DENIED`), stops every further request until *Try once*. After
+a CAPTCHA, sign in to Jira in a browser once before trying again.
 
 Entra environments are not affected: a refused token asks for a new sign-in instead.
 
@@ -600,6 +690,11 @@ the server, and the restart policy `unless-stopped` brings it back after a reboo
 first client asks for it.
 
 A database running on the host itself is reached as `host.docker.internal`.
+
+For Jira attachments, mount a folder of the host writable, for example
+`-v C:/Users/you/jira-files:/attachments`, set `attachment-dir: /attachments` and
+`client-attachment-dir` to the folder's path on the host; see [Jira](#jira). [`compose.yaml`](compose.yaml)
+has the line ready to uncomment.
 
 **On Linux** the container runs as a system user of its own, not as you, so it must be able to
 read the configuration directory. If it cannot, the server refuses to start and the log says
@@ -761,6 +856,9 @@ and `latest`. It then creates a GitHub Release from the version's section of [`C
   Access policies are verified by hand only.
 - **Entra sign-in is for Azure Database for PostgreSQL only.** The token is requested for the
   resource Azure's open-source databases share; Oracle and Grafana do not accept it.
+- **Jira is tested against a stand-in.** Jira Cloud cannot run in a test, so a local server answers
+  in its place with answers taken from a real site and anonymised. That the real API reads and
+  writes the same way was verified by hand.
 - **A running statement cannot be cancelled** from the client. It ends at the query timeout,
   because the MCP Java SDK the server is built on does not handle the protocol's cancellation
   notification yet.

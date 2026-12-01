@@ -169,8 +169,8 @@ class EnvironmentRegistry(
                 "socketTimeout" to settings.socketReadTimeoutSeconds.toString(),
             )
 
-            // Unreachable: Grafana, Harbor and Artifactory environments never reach a connection pool.
-            EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY ->
+            // Unreachable: Grafana, Harbor, Artifactory and Jira environments never reach a connection pool.
+            EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA ->
                 error("${settings.name} is a ${settings.type} instance and has no JDBC connection.")
         }
 
