@@ -103,6 +103,12 @@ class StatusControllerTest {
         assertThat(StatusController(plainReporter, plainProbe, releaseCheck).statusAsPage()).doesNotContain("Entra accounts")
     }
 
+    @Test
+    fun `each environment links to its detail with the tools`() {
+        assertThat(controller.statusAsPage())
+            .contains("""<a class="environment" href="/status/environment/AZURE_EXAMPLE_DB" title="Tools of this environment">AZURE_EXAMPLE_DB</a>""")
+    }
+
     /** Right after a sign-in or a click on Check now the outcome is seconds away, not a whole reload. */
     @Test
     fun `a running check shows a spinner and reloads the page quickly until it is done`() {
