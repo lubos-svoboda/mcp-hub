@@ -63,23 +63,41 @@ class HttpApi(
         return uri
     }
 
-    fun send(method: String, endpoint: String, body: String?, contentType: String = JSON): HttpResponse<String> {
+    fun send(
+        method: String,
+        endpoint: String,
+        body: String?,
+        contentType: String = JSON,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpResponse<String> =
+        exchange(method, endpoint, body?.let(HttpRequest.BodyPublishers::ofString), contentType, headers, HttpResponse.BodyHandlers.ofString())
+
+    /** For a body or an answer that is not text, such as a file being uploaded or downloaded. */
+    fun <T> exchange(
+        method: String,
+        endpoint: String,
+        body: HttpRequest.BodyPublisher?,
+        contentType: String,
+        headers: Map<String, String>,
+        answer: HttpResponse.BodyHandler<T>,
+    ): HttpResponse<T> {
         val request = HttpRequest.newBuilder()
             .uri(resolve(endpoint))
             .timeout(requestTimeout)
             .header("Authorization", authorization)
             .header("Accept", accept)
             .apply {
+                headers.forEach { (name, value) -> header(name, value) }
                 if (body == null) {
                     method(method, HttpRequest.BodyPublishers.noBody())
                 } else {
                     header("Content-Type", contentType)
-                    method(method, HttpRequest.BodyPublishers.ofString(body))
+                    method(method, body)
                 }
             }
             .build()
         return try {
-            httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+            httpClient.send(request, answer)
         } catch (failure: IOException) {
             // The HTTP client reports an unreachable host without any message, not even the address.
             throw IOException("$serviceName at $baseUri could not be reached: ${describe(failure)}", failure)

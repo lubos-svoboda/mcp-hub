@@ -17,3 +17,8 @@ internal const val HARBOR_ENVIRONMENT =
 
 internal const val ARTIFACTORY_ENVIRONMENT =
     "Name of an Artifactory, exactly as list_environments reports it (type ARTIFACTORY)."
+
+internal const val JIRA_ENVIRONMENT =
+    "Name of a Jira instance, exactly as list_environments reports it (type JIRA)."
+
+internal const val JIRA_ISSUE_KEY = "Key of the issue, for example MAK-1234."

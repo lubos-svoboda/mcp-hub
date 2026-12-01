@@ -14,6 +14,7 @@ data class HubProperties(
     val additionalAllowedHosts: List<String> = emptyList(),
     /** Asks GitHub every few hours for the latest release, so the status page can point to a newer one. */
     val updateCheck: Boolean = true,
+    val jira: JiraProperties = JiraProperties(),
 ) {
     fun resolveSettings(): Map<String, EnvironmentSettings> =
         environments.mapValues { (name, environment) -> resolveEnvironment(name, environment) }
@@ -90,6 +91,7 @@ enum class EnvironmentType {
     GRAFANA,
     HARBOR,
     ARTIFACTORY,
+    JIRA,
     ;
 
     val isDatabase: Boolean get() = this == ORACLE || this == POSTGRESQL
@@ -142,6 +144,24 @@ data class EntraAccountProperties(
 }
 
 /**
+ * The folder Jira attachments pass through, shared by every Jira environment. Without [attachmentDir]
+ * the attachment tools are off and everything else works.
+ */
+data class JiraProperties(
+    /** Where the hub reads files to upload and writes downloaded ones; inside a container, the path there. */
+    val attachmentDir: String? = null,
+    /**
+     * The same folder as the clients see it, when they see it under another path, as a client on the
+     * host does while the hub runs in Docker. Paths in answers use it, and paths under it are accepted.
+     */
+    val clientAttachmentDir: String? = null,
+    /** Neither a download nor an upload may be larger. */
+    val maxAttachmentBytes: Long = 50L * 1024 * 1024,
+    /** Downloaded files older than this are deleted; nothing tells the hub when a client is done reading one. */
+    val downloadRetentionHours: Long = 24,
+)
+
+/**
  * One configured environment of any kind. A null value among the overridable settings means
  * "not overridden" and is filled in from [EnvironmentDefaults]; it never means "unknown".
  *
@@ -165,6 +185,8 @@ data class EnvironmentProperties(
     val schema: String? = null,
     /** The Harbor project the tools work in and the probe checks the token against; required for HARBOR only. */
     val project: String? = null,
+    /** Keys of the Jira projects the writing tools may change; required for a writable JIRA environment only. */
+    val projects: List<String> = emptyList(),
     val readOnly: Boolean = true,
     val defaultRows: Int? = null,
     val maxRows: Int? = null,

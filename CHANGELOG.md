@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+### Added
+
+- Jira Cloud as a sixth kind of environment, signed in with an e-mail address and an API token
+  and spoken to through REST API version 2, whose text is wiki markup rather than Atlassian
+  Document Format.
+- Reading: `get_jira_issue` reads up to 10 issues whole in one call, with custom fields under
+  their names, links, children, attachments, remote links, comments, worklogs and the transitions
+  available now, and leaves out empty fields, so an issue costs several times fewer tokens than
+  the raw API answer. `search_jira_issues` runs JQL, answers in TOON and says about how many issues
+  match. `find_similar_jira_issues` finds issues alike in meaning through Atlassian Rovo.
+  `list_jira_worklogs`, `download_jira_attachment` and `jira_api_request` read the rest.
+- Writing, on a writable environment and for the issues of its `projects` only:
+  `create_jira_issue`, `update_jira_issue` (labels and components added and removed one by one),
+  `transition_jira_issue`, `comment_jira_issue`, `link_jira_issues`, `worklog_jira_issue`,
+  `upload_jira_attachment`, `delete_jira_attachment`, and `jira_api_write` for anything else
+  whose issues the request tells.
+- A refused API token or Jira's demand for a CAPTCHA stops the hub from signing in until *Try once*
+  on the status page, as for a database; a rate limit is waited out once for a read, never for a
+  change.
+- `mcp-hub.jira.attachment-dir` names the folder Jira attachments pass through, with
+  `client-attachment-dir` for the path clients see; downloads are deleted after
+  `download-retention-hours`, uploaded files once Jira holds them.
+
 ## [0.7.0] - 2026-11-23
 
 ### Added
@@ -163,7 +188,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.5.0...v0.5.1

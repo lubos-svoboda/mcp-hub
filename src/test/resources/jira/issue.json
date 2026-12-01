@@ -1,0 +1,189 @@
+{
+  "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+  "id": "84344",
+  "self": "https://example.atlassian.net/rest/api/2/issue/84344",
+  "key": "SHOP-6633",
+  "transitions": [
+    {
+      "id": "2",
+      "name": "Testing",
+      "to": {
+        "self": "https://example.atlassian.net/rest/api/2/status/10050",
+        "description": "",
+        "iconUrl": "https://example.atlassian.net/images/icons/statuses/generic.png",
+        "name": "Testing",
+        "id": "10050",
+        "statusCategory": {"self": "https://example.atlassian.net/rest/api/2/statuscategory/4", "id": 4, "key": "indeterminate", "colorName": "yellow", "name": "In Progress"}
+      },
+      "hasScreen": false,
+      "isGlobal": true,
+      "isInitial": false,
+      "isAvailable": true,
+      "isConditional": false,
+      "isLooped": false
+    }
+  ],
+  "fields": {
+    "statuscategorychangedate": "2026-11-26T13:38:23.574+0100",
+    "parent": {
+      "id": "74813",
+      "key": "SHOP-5528",
+      "self": "https://example.atlassian.net/rest/api/2/issue/74813",
+      "fields": {
+        "summary": "Checkout redesign",
+        "status": {"self": "https://example.atlassian.net/rest/api/2/status/3", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/statuses/inprogress.png", "name": "In Progress", "id": "3", "statusCategory": {"self": "https://example.atlassian.net/rest/api/2/statuscategory/4", "id": 4, "key": "indeterminate", "colorName": "yellow", "name": "In Progress"}},
+        "priority": {"self": "https://example.atlassian.net/rest/api/2/priority/3", "iconUrl": "https://example.atlassian.net/images/icons/priorities/medium.svg", "name": "3. Medium", "id": "3"},
+        "issuetype": {"self": "https://example.atlassian.net/rest/api/2/issuetype/10000", "id": "10000", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/issuetypes/epic.svg", "name": "Epic", "subtask": false, "hierarchyLevel": 1}
+      }
+    },
+    "fixVersions": [
+      {"self": "https://example.atlassian.net/rest/api/2/version/21790", "id": "21790", "description": "Release notes: https://git.example.internal/shop/-/releases/26.22.0", "name": "26.22.0", "archived": false, "released": true, "releaseDate": "2026-11-12"}
+    ],
+    "statusCategory": {"self": "https://example.atlassian.net/rest/api/2/statuscategory/3", "id": 3, "key": "done", "colorName": "green", "name": "Done"},
+    "resolution": {"self": "https://example.atlassian.net/rest/api/2/resolution/10000", "id": "10000", "description": "Work has been completed on this issue.", "name": "Done"},
+    "customfield_10104": {"self": "https://example.atlassian.net/rest/api/2/customFieldOption/10636", "value": "Not handed over", "id": "10636"},
+    "lastViewed": null,
+    "priority": {"self": "https://example.atlassian.net/rest/api/2/priority/3", "iconUrl": "https://example.atlassian.net/images/icons/priorities/medium.svg", "name": "3. Medium", "id": "3"},
+    "labels": ["26.22.0", "26.23.0"],
+    "timeestimate": 36900,
+    "aggregatetimeoriginalestimate": 57600,
+    "versions": [],
+    "issuelinks": [
+      {
+        "id": "57215",
+        "self": "https://example.atlassian.net/rest/api/2/issueLink/57215",
+        "type": {"id": "10000", "name": "Blocks", "inward": "is blocked by", "outward": "blocks", "self": "https://example.atlassian.net/rest/api/2/issueLinkType/10000"},
+        "outwardIssue": {
+          "id": "83605",
+          "key": "SHOP-6497",
+          "self": "https://example.atlassian.net/rest/api/2/issue/83605",
+          "fields": {
+            "summary": "Show the delivery date in the basket",
+            "status": {"self": "https://example.atlassian.net/rest/api/2/status/10002", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/statuses/generic.png", "name": "Done", "id": "10002", "statusCategory": {"self": "https://example.atlassian.net/rest/api/2/statuscategory/3", "id": 3, "key": "done", "colorName": "green", "name": "Done"}},
+            "priority": {"self": "https://example.atlassian.net/rest/api/2/priority/3", "iconUrl": "https://example.atlassian.net/images/icons/priorities/medium.svg", "name": "3. Medium", "id": "3"},
+            "issuetype": {"self": "https://example.atlassian.net/rest/api/2/issuetype/10002", "id": "10002", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/issuetypes/story.svg", "name": "Story", "subtask": false, "avatarId": 10315, "hierarchyLevel": 0}
+          }
+        }
+      },
+      {
+        "id": "57301",
+        "self": "https://example.atlassian.net/rest/api/2/issueLink/57301",
+        "type": {"id": "10003", "name": "Relates", "inward": "relates to", "outward": "relates to", "self": "https://example.atlassian.net/rest/api/2/issueLinkType/10003"},
+        "inwardIssue": {
+          "id": "84345",
+          "key": "SHOP-6634",
+          "self": "https://example.atlassian.net/rest/api/2/issue/84345",
+          "fields": {
+            "summary": "Draw the coupons as their own layer",
+            "status": {"self": "https://example.atlassian.net/rest/api/2/status/10050", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/statuses/generic.png", "name": "Testing", "id": "10050", "statusCategory": {"self": "https://example.atlassian.net/rest/api/2/statuscategory/4", "id": 4, "key": "indeterminate", "colorName": "yellow", "name": "In Progress"}}
+          }
+        }
+      }
+    ],
+    "assignee": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000001", "accountId": "712020:00000000-0000-4000-8000-000000000001", "emailAddress": "alex@example.com", "avatarUrls": {"48x48": "https://avatar.example/48.png"}, "displayName": "Alex Example", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+    "status": {"self": "https://example.atlassian.net/rest/api/2/status/10002", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/statuses/generic.png", "name": "Done", "id": "10002", "statusCategory": {"self": "https://example.atlassian.net/rest/api/2/statuscategory/3", "id": 3, "key": "done", "colorName": "green", "name": "Done"}},
+    "components": [
+      {"self": "https://example.atlassian.net/rest/api/2/component/10162", "id": "10162", "name": "Checkout", "description": "Basket, payment and delivery"}
+    ],
+    "customfield_10054": {"self": "https://example.atlassian.net/rest/api/2/customFieldOption/10052", "value": "3 - Medium", "id": "10052"},
+    "aggregatetimeestimate": 36900,
+    "creator": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000002", "accountId": "712020:00000000-0000-4000-8000-000000000002", "displayName": "Robin Sample", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+    "subtasks": [],
+    "reporter": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000002", "accountId": "712020:00000000-0000-4000-8000-000000000002", "displayName": "Robin Sample", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+    "aggregateprogress": {"progress": 20700, "total": 57600, "percent": 35},
+    "customfield_11127": null,
+    "progress": {"progress": 20700, "total": 57600, "percent": 35},
+    "votes": {"self": "https://example.atlassian.net/rest/api/2/issue/SHOP-6633/votes", "votes": 0, "hasVoted": false},
+    "worklog": {
+      "startAt": 0,
+      "maxResults": 20,
+      "total": 1,
+      "worklogs": [
+        {
+          "self": "https://example.atlassian.net/rest/api/2/issue/84344/worklog/173639",
+          "author": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000001", "accountId": "712020:00000000-0000-4000-8000-000000000001", "displayName": "Alex Example", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+          "updateAuthor": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000001", "accountId": "712020:00000000-0000-4000-8000-000000000001", "displayName": "Alex Example", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+          "created": "2026-10-30T15:34:36.409+0100",
+          "updated": "2026-10-30T15:34:36.409+0100",
+          "started": "2026-10-29T12:00:00.000+0100",
+          "timeSpent": "2h",
+          "timeSpentSeconds": 7200,
+          "id": "173639",
+          "issueId": "84344"
+        }
+      ]
+    },
+    "issuetype": {"self": "https://example.atlassian.net/rest/api/2/issuetype/10002", "id": "10002", "description": "", "iconUrl": "https://example.atlassian.net/images/icons/issuetypes/story.svg", "name": "Story", "subtask": false, "avatarId": 10315, "hierarchyLevel": 0},
+    "timespent": 20700,
+    "customfield_10020": [
+      {"id": 2510, "name": "Shop Sprint 20", "state": "closed", "boardId": 817, "goal": "", "startDate": "2026-11-12T13:27:46.887Z", "endDate": "2026-11-25T23:00:00.000Z", "completeDate": "2026-11-26T12:38:10.223Z"},
+      {"id": 2511, "name": "Shop Sprint 21", "state": "active", "boardId": 817, "goal": "", "startDate": "2026-11-26T13:00:00.000Z", "endDate": "2026-12-09T23:00:00.000Z"}
+    ],
+    "project": {"self": "https://example.atlassian.net/rest/api/2/project/10003", "id": "10003", "key": "SHOP", "name": "shop", "projectTypeKey": "software", "simplified": false, "avatarUrls": {"48x48": "https://example.atlassian.net/avatar.png"}},
+    "aggregatetimespent": 20700,
+    "resolutiondate": "2026-11-26T13:38:23.565+0100",
+    "workratio": 35,
+    "watches": {"self": "https://example.atlassian.net/rest/api/2/issue/SHOP-6633/watchers", "watchCount": 4, "isWatching": false},
+    "created": "2026-10-19T20:47:41.633+0200",
+    "customfield_10024": "2026-10-20T09:00:00.000+0200",
+    "customfield_10019": "0|i07s7h:",
+    "customfield_10017": "ghx-label-12",
+    "customfield_10018": {"self": "https://example.atlassian.net/rest/api/2/customFieldOption/10003", "value": "To Do", "id": "10003"},
+    "customfield_10093": "grey",
+    "customfield_10129": "h2. Problem:\n\nh2. Acceptance criteria:",
+    "updated": "2026-11-26T13:38:23.578+0100",
+    "timeoriginalestimate": 57600,
+    "description": "h2. Goal\nMark the *coupons* in the basket.\n{code}basket.mark(coupon){code}",
+    "customfield_10014": "SHOP-5528",
+    "timetracking": {"originalEstimate": "2d", "remainingEstimate": "1d 2h 15m", "timeSpent": "5h 45m", "originalEstimateSeconds": 57600, "remainingEstimateSeconds": 36900, "timeSpentSeconds": 20700},
+    "attachment": [
+      {"self": "https://example.atlassian.net/rest/api/2/attachment/44891", "id": "44891", "filename": "basket.png", "author": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000001", "accountId": "712020:00000000-0000-4000-8000-000000000001", "displayName": "Alex Example", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"}, "created": "2026-10-19T20:57:24.085+0200", "size": 375048, "mimeType": "image/png", "content": "https://example.atlassian.net/rest/api/2/attachment/content/44891", "thumbnail": "https://example.atlassian.net/rest/api/2/attachment/thumbnail/44891"}
+    ],
+    "summary": "Mark the coupons in the basket",
+    "customfield_10000": "{}",
+    "customfield_10001": {"id": "7ba9cb27-0000-4000-8000-000000000003", "name": "Checkout team", "avatarUrl": "https://teams.example/avatar.svg", "isVisible": true, "isVerified": false, "title": "Checkout team", "isShared": true},
+    "environment": null,
+    "duedate": null,
+    "comment": {
+      "comments": [
+        {
+          "self": "https://example.atlassian.net/rest/api/2/issue/84344/comment/92974",
+          "id": "92974",
+          "author": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000002", "accountId": "712020:00000000-0000-4000-8000-000000000002", "displayName": "Robin Sample", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+          "body": "Looks good, see [the merge request|https://git.example.internal/shop/-/merge_requests/10189].",
+          "updateAuthor": {"self": "https://example.atlassian.net/rest/api/2/user?accountId=712020%3A00000000-0000-4000-8000-000000000002", "accountId": "712020:00000000-0000-4000-8000-000000000002", "displayName": "Robin Sample", "active": true, "timeZone": "Europe/Prague", "accountType": "atlassian"},
+          "created": "2026-10-23T10:51:26.994+0200",
+          "updated": "2026-10-23T10:51:26.994+0200",
+          "jsdPublic": true
+        }
+      ],
+      "self": "https://example.atlassian.net/rest/api/2/issue/84344/comment",
+      "maxResults": 1,
+      "total": 1,
+      "startAt": 0
+    }
+  },
+  "names": {
+    "statuscategorychangedate": "Status Category Changed",
+    "parent": "Parent",
+    "fixVersions": "Fix versions",
+    "resolution": "Resolution",
+    "customfield_10104": "Documentation status",
+    "priority": "Priority",
+    "labels": "Labels",
+    "customfield_10054": "Severity",
+    "customfield_11127": "Epic Type",
+    "customfield_10020": "Sprint",
+    "customfield_10024": "[CHART] Date of First Response",
+    "customfield_10019": "Rank",
+    "customfield_10017": "Epic Color",
+    "customfield_10018": "Epic Status",
+    "customfield_10093": "Issue color",
+    "customfield_10129": "Epic Template Description",
+    "customfield_10014": "Epic Link",
+    "customfield_10000": "Development",
+    "customfield_10001": "Team",
+    "description": "Description",
+    "summary": "Summary"
+  }
+}

@@ -55,6 +55,17 @@ mcp-hub:
       # ca-file: /config/certs/internal-ca.pem
       read-only: true
 
+    # Jira Cloud with your e-mail address and an API token. Writable for the listed projects only.
+    # JIRA:
+    #   type: JIRA
+    #   description: >-
+    #     Issues of the shop team. Use it for tickets, their comments, worklogs and attachments.
+    #   url: https://example.atlassian.net/
+    #   username: you@example.com
+    #   token: ${JIRA_TOKEN}
+    #   read-only: false
+    #   projects: [SHOP]
+
     # A database on Azure reached with your own Microsoft Entra ID sign-in instead of a password.
     # Sign in on the status page; the server renews the token on its own. See the README.
     # AZURE_REPORTING_DB:
@@ -72,3 +83,9 @@ mcp-hub:
   #     expected-user: you@example.com
   #     # Optional: also write the current token to a PostgreSQL password file for other clients.
   #     # pgpass-file: /pgpass/pgpass.conf
+
+  # jira:
+  #   # A writable folder Jira attachments pass through, as the server sees it; see the README.
+  #   attachment-dir: /attachments
+  #   # The same folder as clients on the host see it.
+  #   client-attachment-dir: C:/Users/you/jira-files
