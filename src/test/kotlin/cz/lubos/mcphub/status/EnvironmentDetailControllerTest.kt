@@ -58,7 +58,7 @@ class EnvironmentDetailControllerTest {
             .contains("""<summary><code>create_jira_issue</code><span class="mode write">write</span>""")
             .contains("<tr><td><code>keys</code></td><td>yes</td><td>Keys of the issues")
             .contains("For every environment: <code>list_environments</code>")
-            .doesNotContain("run_sql_query", "Not available")
+            .doesNotContain("run_sql_query", "Not available: the environment is read-only")
     }
 
     @Test

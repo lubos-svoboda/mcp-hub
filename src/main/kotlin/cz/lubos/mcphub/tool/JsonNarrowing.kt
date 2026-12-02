@@ -16,6 +16,7 @@ internal object JsonNarrowing {
     // works in a child scope of its own, which is how jackson-jq shares a scope between threads.
     private val jqRootScope: Scope = Scope.newEmptyScope().also { scope ->
         BuiltinFunctionLoader.getInstance().loadFunctions(Versions.JQ_1_6, scope)
+        JqDateFunctions.register(scope)
     }
 
     /** Applies the jq expression when given, and caps whatever is left. */
