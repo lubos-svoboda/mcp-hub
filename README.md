@@ -542,6 +542,45 @@ A few settings apply to the whole server and sit directly under `mcp-hub`:
 Each tool carries the MCP hints `readOnlyHint` and `destructiveHint`, so a client can ask for
 confirmation before a writing tool runs.
 
+### jq expressions
+
+The tools that return an HTTP API's answer (`query_logs`, `grafana_api_request`,
+`harbor_api_request`, `artifactory_aql_search`, `artifactory_api_request`, `jira_api_request`) take
+an optional `jq` filter. The hub applies it to the JSON answer before returning it, so that only the
+part needed reaches the client; the query itself, for example LogQL, still goes to the service
+unchanged. Several results come back one per line, and the answer is cut at
+`max-response-characters` after the filter.
+
+The filter is the [jq 1.6](https://jqlang.org/manual/v1.6/) language run inside the hub by the
+Java library [jackson-jq](https://github.com/eiiches/jackson-jq), not the `jq` program, so
+installing `jq` in the container changes nothing. jackson-jq has no date functions; the hub adds
+jq 1.6's:
+
+| Function | Input → output |
+|---|---|
+| `todate` (also `date`) | seconds since the epoch → `"2026-11-25T08:00:00Z"` |
+| `fromdate` | `"2026-11-25T08:00:00Z"` → seconds since the epoch |
+| `gmtime`, `localtime` | seconds → broken down time `[year, month 0-11, day, hours, minutes, seconds, weekday 0-6, day of year 0-365]` |
+| `mktime` | broken down time → seconds |
+| `strftime(fmt)`, `strflocaltime(fmt)` | seconds or broken down time → text formatted with C strftime conversions: `%Y %C %y %m %d %e %H %I %M %S %p %j %a %A %b %B %u %w %V %G %s %z %Z %F %T %R %D %c %n %t %%` |
+| `strptime(fmt)` | text → broken down time, with `%Y %m %d %e %H %M %S %a %A %b %B %F %T %z %Z %%` |
+| `now` | the current time in seconds |
+
+All of them work in UTC, except `localtime` and `strflocaltime`, which use the hub's own time zone:
+UTC in the container. Loki answers a metric query with `[seconds, "value"]` pairs and a log query
+with nanoseconds as text, so for example:
+
+```
+[.data.result[] | {labels: .metric, values: [.values[] | [(.[0] | strftime("%Y-%m-%d %H:00")), .[1]]]}]
+[.data.result[].values[] | [(.[0] | tonumber / 1e9 | todate), .[1]]]
+```
+
+Not available, because jackson-jq lacks them: `$ENV` and `env`, `input` and `inputs`, `debug`
+and `stderr`, `input_filename`, the streaming functions `tostream`, `fromstream` and
+`truncate_stream`, `IN` and `INDEX`, `ascii`, `significand`, `gamma`, and the jq 1.7 additions such
+as `abs`, `pick`, `trim`, `toarray` and `have_literal_numbers`. A missing function fails with
+`Function <name>/<arity> does not exist`.
+
 A query answer lists the column names once and every row as an array of values, which costs far
 fewer tokens than repeating the names on every row:
 

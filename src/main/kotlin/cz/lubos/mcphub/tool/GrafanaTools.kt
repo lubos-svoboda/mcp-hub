@@ -25,7 +25,9 @@ class GrafanaTools(
             "and filter lines after that, for example {app=\"api\"} |= \"error\"; list_log_labels " +
             "shows which labels exist. The answer is cut at the server's size limit, so keep it " +
             "small with limit, a tighter range or a jq expression such as " +
-            ".data.result[].values[][1], which leaves only the lines.",
+            ".data.result[].values[][1], which leaves only the lines. A metric query such as " +
+            "count_over_time or rate answers [seconds, \"value\"] pairs instead. Turn a time into a date " +
+            "with .[0] | todate for seconds and .[0] | tonumber / 1e9 | todate for log lines.",
         annotations = McpTool.McpAnnotations(
             readOnlyHint = true,
             destructiveHint = false,

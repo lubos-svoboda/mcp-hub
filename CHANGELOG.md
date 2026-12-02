@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The `jq` filter of the tools that return an API's answer knows jq 1.6's date functions, which the
+  jackson-jq library it runs on leaves out: `todate`, `date`, `fromdate`, `gmtime`, `localtime`,
+  `mktime`, `strftime`, `strflocaltime` and `strptime`. Without them a filter such as
+  `.[0] | todate` on a Loki answer failed with `Function todate/0 does not exist`.
+- The `jq` parameter and the README say what the filter is, where it runs, which functions it has
+  and which it lacks.
+
 ## [0.8.1] - 2026-12-01
 
 ### Added
