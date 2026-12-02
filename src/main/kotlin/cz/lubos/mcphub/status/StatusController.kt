@@ -167,11 +167,12 @@ class StatusController(
               $refusalBanners
               $banners
               $newerReleaseBanner
+              $entraSection
+              ${if (entraAccounts.isEmpty()) "" else "<h2>Environments</h2>"}
               <table>
                 <tr><th>Environment</th><th>Type</th><th>State</th><th>Since</th><th>Access</th><th>Pool</th><th>Last error</th></tr>
                 $rows
               </table>
-              $entraSection
               <script>$RELATIVE_TIME_SCRIPT</script>
             </body>
             </html>

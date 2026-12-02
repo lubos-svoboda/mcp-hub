@@ -1,5 +1,6 @@
 package cz.lubos.mcphub.support
 
+import cz.lubos.mcphub.entra.EntraResource
 import cz.lubos.mcphub.entra.EntraToken
 import cz.lubos.mcphub.entra.EntraTokenClient
 import java.net.URI
@@ -39,9 +40,13 @@ class FakeEntraTokenClient(private val clock: Clock) : EntraTokenClient {
         return issue()
     }
 
-    override fun refresh(): EntraToken {
+    /** The resources asked for, in order, so a test can tell which token a refresh was for. */
+    val refreshedResources = mutableListOf<EntraResource>()
+
+    override fun refresh(resource: EntraResource): EntraToken {
         refreshFailure?.let { throw it }
         refreshCount++
+        refreshedResources += resource
         return issue()
     }
 

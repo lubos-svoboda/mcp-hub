@@ -34,8 +34,8 @@ class HubTools(
 
     @McpTool(
         name = "list_environments",
-        description = "Lists every environment this server is connected to: databases (type ORACLE " +
-            "or POSTGRESQL), Grafana instances (type GRAFANA), Harbor registries (type HARBOR), " +
+        description = "Lists every environment this server is connected to: databases (type ORACLE, " +
+            "POSTGRESQL or MSSQL), Grafana instances (type GRAFANA), Harbor registries (type HARBOR), " +
             "Artifactory instances (type ARTIFACTORY) and Jira instances (type JIRA). Each entry carries its name, which " +
             "is the value every other tool expects as environment; a description of what it holds " +
             "and when to use it, which is the best guide to choosing between environments; the state (UP, " +
@@ -66,7 +66,9 @@ class HubTools(
             "ISO-8601, binary values are summarised by their size, and null stays null. " +
             "The statement always runs inside a read-only transaction that is rolled back " +
             "afterwards, on every environment, so anything that writes is refused by the database " +
-            "itself; execute_write_statement is the tool for changing data. " +
+            "itself; execute_write_statement is the tool for changing data. SQL Server (MSSQL) has no " +
+            "read-only transaction: there a write is undone by the rollback, except values drawn from a " +
+            "sequence or IDENTITY and effects outside the database, so never write through this tool. " +
             "Results are capped by row count, by overall size and by the length of a single text " +
             "value, and the notes in the answer say whenever a cap cut something off. A shortened value " +
             "ends with …(+N), N being the characters left out. rows and textValueCharacters raise or " +

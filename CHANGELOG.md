@@ -6,8 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
 ### Added
 
+- Microsoft SQL Server and Azure SQL Database as the environment type `MSSQL`, with every database
+  tool: queries, table descriptions, schema search, the source of procedures, functions, triggers
+  and views, and SQL Server's estimated plan. SQL Server has no read-only transaction, so a query
+  runs in a transaction that is always rolled back; values drawn from a sequence or an `IDENTITY`
+  column and effects outside the database are not undone, and the README says to give such an
+  environment a login that may only read.
+- Azure SQL Database signs in with Microsoft Entra ID too: the token for it follows from the same
+  sign-in on the status page.
+
+### Changed
+
+- The status page shows the Entra accounts above the environments, because an account waiting for
+  its sign-in is why its databases are down.
+- `execute_write_statement` reports the rows of every statement of a batch, not of the first
+  alone, and refuses a batch in which a later statement returns rows, as it already refused a
+  first one.
 - The `jq` filter of the tools that return an API's answer knows jq 1.6's date functions, which the
   jackson-jq library it runs on leaves out: `todate`, `date`, `fromdate`, `gmtime`, `localtime`,
   `mktime`, `strftime`, `strflocaltime` and `strptime`. Without them a filter such as
@@ -205,7 +223,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.6.0...v0.7.0

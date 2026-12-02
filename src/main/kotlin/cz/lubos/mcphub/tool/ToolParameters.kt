@@ -3,7 +3,7 @@ package cz.lubos.mcphub.tool
 // Shared parameter descriptions, so that every tool names its environment the same way.
 
 internal const val DATABASE_ENVIRONMENT =
-    "Name of a database environment, exactly as list_environments reports it (type ORACLE or POSTGRESQL)."
+    "Name of a database environment, exactly as list_environments reports it (type ORACLE, POSTGRESQL or MSSQL)."
 
 internal const val GRAFANA_ENVIRONMENT =
     "Name of a Grafana instance, exactly as list_environments reports it (type GRAFANA)."

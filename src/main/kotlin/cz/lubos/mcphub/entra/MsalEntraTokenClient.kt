@@ -57,9 +57,10 @@ class MsalEntraTokenClient(accountProperties: EntraAccountProperties) : EntraTok
         return toToken(result)
     }
 
-    override fun refresh(): EntraToken {
+    override fun refresh(resource: EntraResource): EntraToken {
         val signedInAccount = account ?: throw EntraSignInRequiredException("Nobody is signed in.")
-        return toToken(await(application.acquireTokenSilently(SilentParameters.builder(SCOPES, signedInAccount).build())))
+        val parameters = SilentParameters.builder(setOf(resource.scope), signedInAccount).build()
+        return toToken(await(application.acquireTokenSilently(parameters)))
     }
 
     override fun forget() {
@@ -95,8 +96,8 @@ class MsalEntraTokenClient(accountProperties: EntraAccountProperties) : EntraTok
         }
 
     private companion object {
-        /** Azure Database for PostgreSQL and MySQL accept tokens issued for this resource. */
-        val SCOPES = setOf("https://ossrdbms-aad.database.windows.net/.default")
+        /** The sign-in itself asks for this resource; tokens for the others follow from it silently. */
+        val SCOPES = setOf(EntraResource.OPEN_SOURCE_DATABASES.scope)
     }
 }
 

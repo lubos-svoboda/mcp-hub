@@ -92,9 +92,12 @@ enum class EnvironmentType {
     HARBOR,
     ARTIFACTORY,
     JIRA,
+
+    /** Microsoft SQL Server and Azure SQL Database, which speak the same protocol and SQL. */
+    MSSQL,
     ;
 
-    val isDatabase: Boolean get() = this == ORACLE || this == POSTGRESQL
+    val isDatabase: Boolean get() = this == ORACLE || this == POSTGRESQL || this == MSSQL
 }
 
 enum class QueryFormat {

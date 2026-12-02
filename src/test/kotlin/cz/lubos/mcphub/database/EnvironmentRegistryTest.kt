@@ -38,7 +38,35 @@ class EnvironmentRegistryTest {
             entraEnvironment().copy(type = EnvironmentType.ORACLE, url = "jdbc:oracle:thin:@//localhost:1/example"),
         )
 
-        assertThat(failure.message).contains("ENTRA_EXAMPLE_DB").contains("Only POSTGRESQL")
+        assertThat(failure.message).contains("ENTRA_EXAMPLE_DB").contains("Only POSTGRESQL and MSSQL")
+    }
+
+    /** Azure SQL reads the user from the token, so an MSSQL environment signing in with Entra names none. */
+    @Test
+    fun `an MSSQL environment signs in with Entra without a username`() {
+        val hubProperties = HubProperties(
+            environments = mapOf(
+                "AZURE_SQL_DB" to entraEnvironment().copy(
+                    type = EnvironmentType.MSSQL,
+                    url = "jdbc:sqlserver://example.database.windows.net:1433;databaseName=example;encrypt=true",
+                    username = null,
+                ),
+            ),
+            entraAccounts = mapOf(ACCOUNT_NAME to EntraAccountProperties(tenantId = TENANT_ID)),
+        )
+
+        EnvironmentRegistry(hubProperties).use { registry ->
+            assertThat(registry.names).containsExactly("AZURE_SQL_DB")
+        }
+    }
+
+    @Test
+    fun `an MSSQL environment signing in with Entra refuses a username it would never use`() {
+        val failure = refused(
+            entraEnvironment().copy(type = EnvironmentType.MSSQL, url = "jdbc:sqlserver://example.database.windows.net:1433"),
+        )
+
+        assertThat(failure.message).contains("ENTRA_EXAMPLE_DB").contains("takes no username")
     }
 
     @Test

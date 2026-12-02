@@ -34,6 +34,8 @@ class ResultMapper {
         val metaData = resultSet.metaData
         val columnIndexes = 1..metaData.columnCount
         val columns = columnIndexes.map(metaData::getColumnLabel)
+        // SQL Server's bit is its boolean, while a PostgreSQL bit is a bit string that may be longer than one.
+        val bitIsBoolean = runCatching { resultSet.statement?.connection?.metaData?.databaseProductName == SQL_SERVER }.getOrDefault(false)
 
         val rows = mutableListOf<List<String?>>()
         var renderedCharacters = 0
@@ -43,7 +45,7 @@ class ResultMapper {
         val textValueCharacters = limits.textValueCharacters
         while (rows.size < limits.rows && resultSet.next()) {
             val row = columnIndexes.map { columnIndex ->
-                val (value, length) = readValueWithLength(resultSet, metaData, columnIndex, textValueCharacters)
+                val (value, length) = readValueWithLength(resultSet, metaData, columnIndex, textValueCharacters, bitIsBoolean)
                 if (value != null && length > textValueCharacters) {
                     shortenedColumns += columns[columnIndex - 1]
                     value.take(textValueCharacters) + "…(+${length - textValueCharacters})"
@@ -79,13 +81,14 @@ class ResultMapper {
         metaData: ResultSetMetaData,
         columnIndex: Int,
         textValueCharacters: Int,
+        bitIsBoolean: Boolean,
     ): Pair<String?, Long> =
         when (metaData.getColumnType(columnIndex)) {
             Types.CLOB, Types.NCLOB -> readClob(resultSet, columnIndex, textValueCharacters)
-            else -> readValue(resultSet, metaData, columnIndex).let { value -> value to (value?.length?.toLong() ?: 0L) }
+            else -> readValue(resultSet, metaData, columnIndex, bitIsBoolean).let { value -> value to (value?.length?.toLong() ?: 0L) }
         }
 
-    private fun readValue(resultSet: ResultSet, metaData: ResultSetMetaData, columnIndex: Int): String? =
+    private fun readValue(resultSet: ResultSet, metaData: ResultSetMetaData, columnIndex: Int, bitIsBoolean: Boolean): String? =
         when (metaData.getColumnType(columnIndex)) {
             // Read as a local date-time rather than through java.sql.Timestamp: Oracle DATE and
             // TIMESTAMP hold no zone, and converting via an instant would shift them by whatever
@@ -102,8 +105,12 @@ class ResultMapper {
             Types.DATE ->
                 resultSet.getObject(columnIndex, LocalDate::class.java)?.let(::formatLocalDate)
 
-            Types.TIMESTAMP_WITH_TIMEZONE, ORACLE_TIMESTAMP_WITH_TIME_ZONE ->
+            Types.TIMESTAMP_WITH_TIMEZONE, ORACLE_TIMESTAMP_WITH_TIME_ZONE, MSSQL_DATETIMEOFFSET ->
                 resultSet.getObject(columnIndex, OffsetDateTime::class.java)?.let(::formatOffsetDateTime)
+
+            // SQL Server's spatial values are a binary encoding nobody reads as text.
+            MSSQL_GEOMETRY, MSSQL_GEOGRAPHY ->
+                resultSet.getBytes(columnIndex)?.let { bytes -> describeBinary(bytes.size.toLong()) }
 
             // The session shows it in the JVM's zone, which differs between machines; UTC reads the same everywhere.
             ORACLE_TIMESTAMP_WITH_LOCAL_TIME_ZONE ->
@@ -123,7 +130,7 @@ class ResultMapper {
             }
 
             // PostgreSQL reports its boolean as BIT, and the Oracle driver reads a null BOOLEAN as "false".
-            Types.BOOLEAN, Types.BIT -> if (metaData.getColumnTypeName(columnIndex).lowercase() in BOOLEAN_TYPE_NAMES) {
+            Types.BOOLEAN, Types.BIT -> if (metaData.getColumnTypeName(columnIndex).lowercase() in BOOLEAN_TYPE_NAMES || bitIsBoolean) {
                 resultSet.getBoolean(columnIndex).takeUnless { resultSet.wasNull() }?.toString()
             } else {
                 resultSet.getString(columnIndex)
@@ -203,6 +210,14 @@ class ResultMapper {
         const val ORACLE_TIMESTAMP_WITH_LOCAL_TIME_ZONE = -102
         const val ORACLE_INTERVAL_YEAR_TO_MONTH = -103
         const val ORACLE_INTERVAL_DAY_TO_SECOND = -104
+
+        // SQL Server's, from microsoft.sql.Types, for the same reason.
+        const val MSSQL_DATETIMEOFFSET = -155
+        const val MSSQL_GEOMETRY = -157
+        const val MSSQL_GEOGRAPHY = -158
+
+        /** What the SQL Server driver, for Azure SQL too, calls the database. */
+        const val SQL_SERVER = "Microsoft SQL Server"
 
         val NON_FINITE_NUMBERS = setOf("NaN", "Infinity", "-Infinity")
         val BOOLEAN_TYPE_NAMES = setOf("bool", "boolean")

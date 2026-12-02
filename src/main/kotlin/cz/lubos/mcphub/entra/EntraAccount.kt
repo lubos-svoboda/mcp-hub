@@ -6,6 +6,7 @@ import java.net.URI
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 
 enum class EntraAccountState {
     SIGNED_OUT,
@@ -40,8 +41,8 @@ class EntraAccount(
     private val logger = LoggerFactory.getLogger(this.javaClass)
     private val lock = Any()
 
-    @Volatile
-    private var token: EntraToken? = null
+    /** One token per resource; the sign-in brings the first, the others are fetched when first asked for. */
+    private val tokens = ConcurrentHashMap<EntraResource, EntraToken>()
 
     @Volatile
     private var status = EntraAccountStatus(EntraAccountState.SIGNED_OUT)
@@ -61,7 +62,8 @@ class EntraAccount(
             }
             refuseUnexpected(signedIn)
 
-            token = signedIn
+            tokens.clear()
+            tokens[EntraResource.OPEN_SOURCE_DATABASES] = signedIn
             status = EntraAccountStatus(
                 state = EntraAccountState.SIGNED_IN,
                 user = signedIn.user,
@@ -79,45 +81,52 @@ class EntraAccount(
 
     /** Fails at once when nobody is signed in, so a caller does not wait for a pool that cannot connect. */
     fun requireSignedIn() {
-        if (token == null) {
+        if (tokens.isEmpty()) {
             throw EntraSignInRequiredException(signInRequiredMessage())
         }
     }
 
-    /** The token a new connection signs in with, renewed shortly before it runs out. */
-    fun accessToken(): EntraToken {
-        token?.takeIf(::isFresh)?.let { return it }
+    /**
+     * The token a new connection to [resource] signs in with, renewed shortly before it runs out. A
+     * resource asked for the first time gets its token from the sign-in already made.
+     */
+    fun accessToken(resource: EntraResource = EntraResource.OPEN_SOURCE_DATABASES): EntraToken {
+        tokens[resource]?.takeIf(::isFresh)?.let { return it }
         synchronized(lock) {
-            val current = token ?: throw EntraSignInRequiredException(signInRequiredMessage())
-            if (isFresh(current)) {
+            if (tokens.isEmpty()) {
+                throw EntraSignInRequiredException(signInRequiredMessage())
+            }
+            val current = tokens[resource]
+            if (current != null && isFresh(current)) {
                 return current
             }
-            return renew(current)
+            return renew(resource, current)
         }
     }
 
     fun signOut() {
         synchronized(lock) {
             tokenClient.forget()
-            token = null
+            tokens.clear()
             status = EntraAccountStatus(EntraAccountState.SIGNED_OUT)
             logger.info("Entra account {} signed out", name)
         }
     }
 
-    private fun renew(current: EntraToken): EntraToken =
+    private fun renew(resource: EntraResource, current: EntraToken?): EntraToken =
         try {
-            tokenClient.refresh().also { renewed ->
-                token = renewed
+            tokenClient.refresh(resource).also { renewed ->
+                tokens[resource] = renewed
                 status = status.copy(
-                    accessTokenValidUntil = renewed.expiresAt,
+                    // The token that lasts longest, so that an account used for one resource only shows that one's.
+                    accessTokenValidUntil = tokens.values.maxOf(EntraToken::expiresAt),
                     lastRefresh = clock.instant(),
                     lastError = null,
                 )
-                logger.debug("Entra account {} renewed its access token until {}", name, renewed.expiresAt)
+                logger.debug("Entra account {} renewed its {} access token until {}", name, resource, renewed.expiresAt)
             }
         } catch (failure: EntraSignInRequiredException) {
-            token = null
+            tokens.clear()
             status = status.copy(
                 state = EntraAccountState.SIGN_IN_REQUIRED,
                 accessTokenValidUntil = null,
@@ -129,10 +138,13 @@ class EntraAccount(
             // Entra may be unreachable for a moment; the token still in hand serves until it expires.
             status = status.copy(lastError = "Refresh failed: ${failure.message}")
             logger.warn("Entra account {} could not renew its access token: {}", name, failure.message)
-            if (current.expiresAt.isAfter(clock.instant())) {
-                current
-            } else {
-                throw IllegalStateException("Entra account $name could not renew its expired access token: ${failure.message}", failure)
+            when {
+                current != null && current.expiresAt.isAfter(clock.instant()) -> current
+                current == null -> throw IllegalStateException(
+                    "Entra account $name could not get an access token for $resource: ${failure.message}",
+                    failure,
+                )
+                else -> throw IllegalStateException("Entra account $name could not renew its expired access token: ${failure.message}", failure)
             }
         }
 
@@ -145,7 +157,7 @@ class EntraAccount(
             else -> return
         }
         tokenClient.forget()
-        token = null
+        tokens.clear()
         status = EntraAccountStatus(EntraAccountState.SIGNED_OUT, lastError = "Sign-in refused: $reason")
         logger.warn("Entra account {} refused a sign-in: {}", name, reason)
         throw IllegalArgumentException("Entra account $name refused the sign-in: $reason.")

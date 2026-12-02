@@ -40,6 +40,52 @@ class EntraAccountTest {
         assertThat(tokenClient.redeemedCodeVerifier).isEqualTo("verifier")
     }
 
+    /** Azure SQL accepts tokens for another resource than Azure PostgreSQL; the same sign-in yields both. */
+    @Test
+    fun `a token for Azure SQL comes from the sign-in already made and is kept apart`() {
+        val account = signedIn()
+        tokenClient.nextAccessToken = "azure-sql-token"
+
+        val azureSql = account.accessToken(EntraResource.AZURE_SQL)
+        val again = account.accessToken(EntraResource.AZURE_SQL)
+
+        assertThat(azureSql.accessToken).isEqualTo("azure-sql-token")
+        assertThat(again.accessToken).isEqualTo("azure-sql-token")
+        assertThat(account.accessToken().accessToken).isEqualTo("first-access-token")
+        assertThat(tokenClient.refreshedResources).containsExactly(EntraResource.AZURE_SQL)
+    }
+
+    /** An account used for Azure SQL alone never renews the token of the sign-in, so the status shows the one in use. */
+    @Test
+    fun `the status shows until when the longest held token lasts`() {
+        val account = signedIn()
+        clock.advance(Duration.ofMinutes(56))
+
+        account.accessToken(EntraResource.AZURE_SQL)
+
+        assertThat(account.status().accessTokenValidUntil).isEqualTo(clock.now.plus(Duration.ofMinutes(60)))
+    }
+
+    @Test
+    fun `a first token for Azure SQL that Entra cannot issue says so`() {
+        val account = signedIn()
+        tokenClient.refreshFailure = IOException("login.microsoftonline.com unreachable")
+
+        val failure = assertThrows<IllegalStateException> { account.accessToken(EntraResource.AZURE_SQL) }
+
+        assertThat(failure.message).isEqualTo("Entra account WORK could not get an access token for AZURE_SQL: login.microsoftonline.com unreachable")
+    }
+
+    @Test
+    fun `signing out forgets the tokens of every resource`() {
+        val account = signedIn()
+        account.accessToken(EntraResource.AZURE_SQL)
+
+        account.signOut()
+
+        assertThrows<EntraSignInRequiredException> { account.accessToken(EntraResource.AZURE_SQL) }
+    }
+
     @Test
     fun `a fresh token is reused and one about to expire is renewed`() {
         val account = signedIn()

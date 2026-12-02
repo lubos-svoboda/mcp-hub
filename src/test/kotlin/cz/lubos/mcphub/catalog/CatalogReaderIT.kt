@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test
 @Tag("integration")
 class CatalogReaderIT {
 
-    private val catalogReader = CatalogReader(ReadOnlySession(), OracleCatalog(), PostgresCatalog())
+    private val catalogReader = CatalogReader(ReadOnlySession(), OracleCatalog(), PostgresCatalog(), MssqlCatalog())
 
     @Test
     fun `a table is described with its column types, nullability, key and index`() {

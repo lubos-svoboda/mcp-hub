@@ -16,6 +16,18 @@ class EntraToken(
     override fun toString() = "EntraToken(user=$user, tenantId=$tenantId, expiresAt=$expiresAt)"
 }
 
+/**
+ * What a token opens. One sign-in yields tokens for each: the first for the resource signed in to, the
+ * others from the same refresh token, without signing in again.
+ */
+enum class EntraResource(val scope: String) {
+    /** Azure Database for PostgreSQL and MySQL. */
+    OPEN_SOURCE_DATABASES("https://ossrdbms-aad.database.windows.net/.default"),
+
+    /** Azure SQL Database. */
+    AZURE_SQL("https://database.windows.net/.default"),
+}
+
 /** Entra no longer accepts the sign-in, so only signing in again helps. */
 class EntraSignInRequiredException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause), WaitingForUser
 
@@ -30,10 +42,10 @@ interface EntraTokenClient {
     fun redeemCode(code: String, redirectUri: String, codeVerifier: String): EntraToken
 
     /**
-     * A token for the account signed in last, renewed with its refresh token once the current one runs
-     * out. Throws [EntraSignInRequiredException] when Entra refuses the refresh token.
+     * A token for [resource] for the account signed in last, obtained with its refresh token. Throws
+     * [EntraSignInRequiredException] when Entra refuses the refresh token.
      */
-    fun refresh(): EntraToken
+    fun refresh(resource: EntraResource = EntraResource.OPEN_SOURCE_DATABASES): EntraToken
 
     fun forget()
 }

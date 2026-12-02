@@ -22,7 +22,7 @@ class ToolCatalogTest {
         assertThat(getIssue.parameters.map { "${it.name}:${it.required}" }).containsExactly("environment:true", "keys:true", "changelog:false")
         assertThat(catalog.tools.single { it.name == "create_jira_issue" }.readOnly).isFalse()
         assertThat(catalog.tools.single { it.name == "run_sql_query" }.environmentTypes)
-            .containsExactlyInAnyOrder(EnvironmentType.ORACLE, EnvironmentType.POSTGRESQL)
+            .containsExactlyInAnyOrder(EnvironmentType.ORACLE, EnvironmentType.POSTGRESQL, EnvironmentType.MSSQL)
         assertThat(catalog.toolsForEveryEnvironment().map { it.name }).containsExactly("list_environments")
         assertThat(catalog.toolsFor(EnvironmentType.JIRA)).hasSize(15)
         // Every kind of environment has tools, so no detail page is left empty.
