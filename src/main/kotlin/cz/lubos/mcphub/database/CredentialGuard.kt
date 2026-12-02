@@ -70,6 +70,7 @@ class CredentialGuard(
                 when (type) {
                     EnvironmentType.ORACLE -> exception.errorCode in ORACLE_REFUSALS
                     EnvironmentType.POSTGRESQL -> exception.sqlState in POSTGRES_REFUSALS
+                    EnvironmentType.MSSQL -> exception.errorCode in MSSQL_REFUSALS
                     EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA -> false
                 }
             }
@@ -85,6 +86,9 @@ class CredentialGuard(
 
         /** 28P01 invalid password. 28000 is left out: it also covers pg_hba refusing the client address, which no retry locks. */
         val POSTGRES_REFUSALS = setOf("28P01")
+
+        /** 18456 login failed, 18486 account locked, 18487 password expired, 18488 password must be changed. */
+        val MSSQL_REFUSALS = setOf(18456, 18486, 18487, 18488)
     }
 }
 

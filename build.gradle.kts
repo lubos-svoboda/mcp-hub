@@ -79,11 +79,13 @@ dependencies {
 	// The thin driver reads an XMLTYPE value only through these; without them it fails with NoClassDefFoundError.
 	runtimeOnly("com.oracle.database.xml:xdb:23.26.3.0.0")
 	runtimeOnly("com.oracle.database.xml:xmlparserv2:23.26.3.0.0")
+	runtimeOnly("com.microsoft.sqlserver:mssql-jdbc")
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
 	testImplementation("org.testcontainers:junit-jupiter")
 	testImplementation("org.testcontainers:oracle-free")
 	testImplementation("org.testcontainers:postgresql")
+	testImplementation("org.testcontainers:mssqlserver")
 	// Also compiled against: JdkXmlParsersSession sets the XML parsers before any test runs.
 	testImplementation("org.junit.platform:junit-platform-launcher")
 }

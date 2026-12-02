@@ -91,9 +91,9 @@ class EnvironmentRegistry(
             }
 
             AuthenticationMethod.ENTRA -> {
-                require(properties.type == EnvironmentType.POSTGRESQL) {
+                require(properties.type in ENTRA_DATABASES) {
                     "Environment $environmentName is an ${properties.type} database, which cannot sign in with " +
-                        "Microsoft Entra ID. Only POSTGRESQL environments can."
+                        "Microsoft Entra ID. Only POSTGRESQL and MSSQL environments can."
                 }
                 val definedAccounts = hubProperties.entraAccounts.keys.sorted().joinToString().ifEmpty { "none" }
                 val accountName = requireNotNull(properties.entraAccount) {
@@ -106,6 +106,11 @@ class EnvironmentRegistry(
                 }
                 require(properties.password == null) {
                     "Environment $environmentName signs in with Microsoft Entra ID, so it takes no password."
+                }
+                // It would claim a database user the connection never signs in as.
+                require(properties.type != EnvironmentType.MSSQL || properties.username == null) {
+                    "Environment $environmentName signs in to Azure SQL with Microsoft Entra ID, which reads the user " +
+                        "from the token, so it takes no username."
                 }
             }
         }
@@ -133,9 +138,11 @@ class EnvironmentRegistry(
                 // The token changes every hour or so, so it cannot be a fixed password of the pool.
                 AuthenticationMethod.ENTRA -> dataSource = EntraConnectionSource(
                     url = properties.url,
-                    username = properties.requireUsername(environmentName),
+                    // Azure SQL takes the user from the token itself; PostgreSQL needs the role named.
+                    username = if (properties.type == EnvironmentType.MSSQL) properties.username else properties.requireUsername(environmentName),
                     entraAccount = entraAccountRegistry.requireAccount(requireNotNull(properties.entraAccount)),
                     driverProperties = driverTimeouts(settings),
+                    type = properties.type,
                 )
             }
 
@@ -169,10 +176,21 @@ class EnvironmentRegistry(
                 "socketTimeout" to settings.socketReadTimeoutSeconds.toString(),
             )
 
+            // mssql-jdbc mixes the units: the login timeout is in seconds, the socket timeout in milliseconds.
+            EnvironmentType.MSSQL -> mapOf(
+                "loginTimeout" to settings.connectTimeoutSeconds.toString(),
+                "socketTimeout" to millis(settings.socketReadTimeoutSeconds.toLong()).toString(),
+            )
+
             // Unreachable: Grafana, Harbor, Artifactory and Jira environments never reach a connection pool.
             EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA ->
                 error("${settings.name} is a ${settings.type} instance and has no JDBC connection.")
         }
 
     private fun millis(seconds: Long): Long = Duration.ofSeconds(seconds).toMillis()
+
+    private companion object {
+        /** Azure Database for PostgreSQL and Azure SQL Database accept an Entra access token. */
+        val ENTRA_DATABASES = setOf(EnvironmentType.POSTGRESQL, EnvironmentType.MSSQL)
+    }
 }

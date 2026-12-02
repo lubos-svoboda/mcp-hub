@@ -52,5 +52,7 @@ class JsonNarrowingTest {
         assertThat(assertThrows<JsonQueryException> { jq("\"x\" | todate") }.message).startsWith("A time is seconds since the epoch")
         assertThat(assertThrows<JsonQueryException> { jq("1 | strftime(\"%Q\")") }.message).startsWith("strftime does not know %Q")
         assertThat(assertThrows<JsonQueryException> { jq("\"25.11.\" | fromdate") }.message).startsWith("'25.11.' does not match")
+        assertThat(assertThrows<JsonQueryException> { jq("[2026, 12, 1, 0, 0, 0] | mktime") }.message)
+            .startsWith("[2026,12,1,0,0,0] is no broken down time [year, month 0-11")
     }
 }

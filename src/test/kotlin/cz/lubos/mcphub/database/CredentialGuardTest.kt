@@ -47,6 +47,19 @@ class CredentialGuardTest {
         assertThat(database.attempts.get()).isEqualTo(1)
     }
 
+    @Test
+    fun `a SQL Server refusal is recognised by its error number`() {
+        val database = CountingDatabase { throw SQLException("Login failed for user 'reader'.", "S0001", 18456) }
+        val credentialGuard = CredentialGuard("MSSQL_TEST_DB", EnvironmentType.MSSQL)
+        val dataSource = credentialGuard.guard(database)
+
+        assertThrows<SQLException> { dataSource.connection }
+        assertThrows<CredentialsRefusedException> { dataSource.connection }
+
+        assertThat(credentialGuard.refusal()?.reason).isEqualTo("Login failed for user 'reader'.")
+        assertThat(database.attempts.get()).isEqualTo(1)
+    }
+
     /** A network failure or a timeout does not lock an account, so the pool keeps retrying as before. */
     @Test
     fun `a failure other than refused credentials keeps signing in`() {

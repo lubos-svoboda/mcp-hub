@@ -55,6 +55,16 @@ mcp-hub:
       # ca-file: /config/certs/internal-ca.pem
       read-only: true
 
+    # SQL Server or Azure SQL Database. It has no read-only transaction, so give it a login that may
+    # only read (db_datareader); see the README.
+    # MSSQL_ORDERS_DB:
+    #   type: MSSQL
+    #   description: >-
+    #     Orders on SQL Server. Use it for orders and their lines.
+    #   url: jdbc:sqlserver://sqlserver.example.internal:1433;databaseName=orders;encrypt=true
+    #   username: ${MSSQL_ORDERS_USERNAME}
+    #   password: ${MSSQL_ORDERS_PASSWORD}
+
     # Jira Cloud with your e-mail address and an API token. Writable for the listed projects only.
     # JIRA:
     #   type: JIRA

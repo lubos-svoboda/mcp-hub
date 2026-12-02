@@ -103,6 +103,15 @@ class StatusControllerTest {
         assertThat(StatusController(plainReporter, plainProbe, releaseCheck).statusAsPage()).doesNotContain("Entra accounts")
     }
 
+    /** A missing sign-in keeps databases down, so the accounts come before the environments they serve. */
+    @Test
+    fun `the Entra accounts come before the environments`() {
+        val page = controller.statusAsPage()
+
+        assertThat(page.indexOf("<h2>Entra accounts</h2>")).isGreaterThan(0).isLessThan(page.indexOf("<h2>Environments</h2>"))
+        assertThat(page.indexOf("<h2>Environments</h2>")).isLessThan(page.indexOf("<th>Environment</th>"))
+    }
+
     @Test
     fun `each environment links to its detail with the tools`() {
         assertThat(controller.statusAsPage())

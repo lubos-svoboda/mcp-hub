@@ -80,7 +80,7 @@ class ToolCatalog(private val applicationContext: ApplicationContext) {
         const val ENVIRONMENT_PARAMETER = "environment"
 
         val TYPES_BY_ENVIRONMENT_DESCRIPTION = mapOf(
-            DATABASE_ENVIRONMENT to setOf(EnvironmentType.ORACLE, EnvironmentType.POSTGRESQL),
+            DATABASE_ENVIRONMENT to setOf(EnvironmentType.ORACLE, EnvironmentType.POSTGRESQL, EnvironmentType.MSSQL),
             GRAFANA_ENVIRONMENT to setOf(EnvironmentType.GRAFANA),
             HARBOR_ENVIRONMENT to setOf(EnvironmentType.HARBOR),
             ARTIFACTORY_ENVIRONMENT to setOf(EnvironmentType.ARTIFACTORY),

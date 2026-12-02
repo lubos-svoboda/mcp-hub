@@ -61,9 +61,15 @@ internal object JqDateFunctions {
         input.isNumber -> Instant.ofEpochMilli(Math.round(input.asDouble() * 1000)).atZone(zone)
         input.isArray && input.size() >= 6 && input.all(JsonNode::isNumber) -> {
             val seconds = input[5].asDouble()
-            LocalDateTime.of(input[0].asInt(), input[1].asInt() + 1, input[2].asInt(), input[3].asInt(), input[4].asInt(), seconds.toInt())
-                .plusNanos(Math.round((seconds - seconds.toInt()) * 1e9))
-                .atZone(zone)
+            try {
+                LocalDateTime.of(input[0].asInt(), input[1].asInt() + 1, input[2].asInt(), input[3].asInt(), input[4].asInt(), seconds.toInt())
+                    .plusNanos(Math.round((seconds - seconds.toInt()) * 1e9))
+                    .atZone(zone)
+            } catch (failure: DateTimeException) {
+                throw JsonQueryException(
+                    "$input is no broken down time [year, month 0-11, day 1-31, hours 0-23, minutes 0-59, seconds 0-59, ...]: ${failure.message}",
+                )
+            }
         }
         else -> throw JsonQueryException("A time is seconds since the epoch or a broken down time [year, month 0-11, day, hours, minutes, seconds, ...], not $input.")
     }

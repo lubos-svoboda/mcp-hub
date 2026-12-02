@@ -3,7 +3,9 @@ package cz.lubos.mcphub.query
 import cz.lubos.mcphub.database.DatabaseEnvironment
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import java.sql.Connection
 import java.sql.SQLException
+import java.sql.Statement
 
 /**
  * [affectedRows] is whatever the driver reported, never a nicer number invented here. Null means
@@ -29,18 +31,12 @@ class WriteStatementRunner {
             "Environment ${settings.name} is read-only, so nothing can be written to it."
         }
 
-        return environment.openConnection().use { connection ->
+        return environment.useConnection { connection ->
             connection.autoCommit = false
             try {
                 connection.createStatement().use { statement ->
                     statement.queryTimeout = settings.queryTimeoutSeconds
-                    if (statement.execute(sql)) {
-                        connection.rollback()
-                        throw IllegalArgumentException(
-                            "The statement returned rows, so it is a query. Use run_sql_query for that.",
-                        )
-                    }
-                    val affectedRows = statement.updateCount.takeIf { it >= 0 }
+                    val affectedRows = affectedRowsOf(statement, statement.execute(sql), connection)
                     connection.commit()
 
                     // The only trace a write leaves behind, so it is logged whole.
@@ -52,6 +48,27 @@ class WriteStatementRunner {
                 logger.warn("Write to {} failed and was rolled back: {}", settings.name, failure.message)
                 throw failure
             }
+        }
+    }
+
+    /**
+     * Rows affected by every statement of a batch, not by the first alone; null when no statement counts
+     * rows, as DDL often does not. A batch that also returns rows is a query and is rolled back.
+     */
+    private fun affectedRowsOf(statement: Statement, firstIsRows: Boolean, connection: Connection): Int? {
+        var isRows = firstIsRows
+        var affectedRows: Int? = null
+        while (true) {
+            if (isRows) {
+                connection.rollback()
+                throw IllegalArgumentException("The statement returned rows, so it is a query. Use run_sql_query for that.")
+            }
+            val count = statement.updateCount
+            if (count == -1) {
+                return affectedRows
+            }
+            affectedRows = (affectedRows ?: 0) + count
+            isRows = statement.moreResults
         }
     }
 }

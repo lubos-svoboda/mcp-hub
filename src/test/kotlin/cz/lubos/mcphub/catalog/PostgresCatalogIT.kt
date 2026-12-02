@@ -23,7 +23,7 @@ import java.sql.SQLException
 @Tag("integration")
 class PostgresCatalogIT {
 
-    private val catalogReader = CatalogReader(ReadOnlySession(), OracleCatalog(), PostgresCatalog())
+    private val catalogReader = CatalogReader(ReadOnlySession(), OracleCatalog(), PostgresCatalog(), MssqlCatalog())
 
     @Test
     fun `a table is described with types rendered the way PostgreSQL writes them`() {

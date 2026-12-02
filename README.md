@@ -4,7 +4,7 @@
 [![Version](https://img.shields.io/github/v/tag/lubos-svoboda/mcp-hub?sort=semver&label=version)](https://github.com/lubos-svoboda/mcp-hub/pkgs/container/mcp-hub)
 
 One long-running [MCP](https://modelcontextprotocol.io) server that gives AI assistants access
-to several Oracle and PostgreSQL databases, Grafana instances, Harbor registries, JFrog
+to several Oracle, PostgreSQL and SQL Server databases, Grafana instances, Harbor registries, JFrog
 Artifactory instances and Jira Cloud sites through a
 single set of tools,
 shared by every client session on the machine.
@@ -33,7 +33,8 @@ shared by every client session on the machine.
   page, and in every failed query.
 - **Reading cannot write.** Queries run inside a read-only transaction, so the database itself
   refuses any write, including one hidden in a PL/SQL block. Changes go through separate tools that
-  work only on environments configured as writable.
+  work only on environments configured as writable. SQL Server has no read-only transaction; see
+  [MSSQL](#mssql) for what protects it instead.
 - **Guarded answers.** Limits on rows, answer size, text length and query time, per environment,
   and every answer says when a limit cut something off.
 - **Schema tools:** table descriptions, name search, stored program and view source and
@@ -106,7 +107,7 @@ mcp-hub:
 
 | Property | Required | Purpose |
 |---|---|---|
-| `type` | yes | `ORACLE`, `POSTGRESQL`, `GRAFANA`, `HARBOR`, `ARTIFACTORY` or `JIRA`. Selects how the environment is reached. |
+| `type` | yes | `ORACLE`, `POSTGRESQL`, `MSSQL`, `GRAFANA`, `HARBOR`, `ARTIFACTORY` or `JIRA`. Selects how the environment is reached. |
 | `description` | yes | Shown to the assistant by `list_environments`. See [writing a description](#writing-a-description). |
 | `url` | yes | JDBC URL of a database, or base address of a Grafana instance, a Harbor registry, an Artifactory or a Jira site. |
 | `read-only` | no | `true` by default. Only `false` lets the writing tools change anything. |
@@ -167,10 +168,46 @@ POSTGRES_CATALOG_DB:
 - For TLS, add the driver's parameters to the URL, for example
   `?sslmode=verify-full&sslrootcert=/config/certs/ca.pem`.
 
+### MSSQL
+
+Microsoft SQL Server and Azure SQL Database, which speak the same protocol and SQL.
+
+```yaml
+MSSQL_ORDERS_DB:
+  type: MSSQL
+  description: Orders on SQL Server. Use it for orders and their lines.
+  url: jdbc:sqlserver://sqlserver.example.internal:1433;databaseName=orders;encrypt=true
+  username: ${MSSQL_ORDERS_USERNAME}
+  password: ${MSSQL_ORDERS_PASSWORD}
+  schema: dbo
+```
+
+- `username` and `password` are a SQL login, or nothing with [Entra](#microsoft-entra-id) on Azure SQL.
+- `schema` is optional and limits the schema tools to one schema. Without it they cover every
+  schema except `sys` and `INFORMATION_SCHEMA`.
+- For TLS, set `encrypt=true` in the URL and, for a certificate the JVM does not trust,
+  `trustServerCertificate=true` or `trustStore=...`.
+- `get_query_plan` returns SQL Server's estimated plan (`SET SHOWPLAN_TEXT`); the statement is
+  planned, not run.
+
+**Reading is not enforced by the database.** SQL Server has no read-only transaction, so for an
+`MSSQL` environment the hub can only run every query in a transaction that it always rolls back.
+That undoes any change to data and almost any change to structure, but not what SQL Server never
+rolls back:
+
+- values drawn from a sequence (`NEXT VALUE FOR`) and from an `IDENTITY` column,
+- what a procedure does outside the database, for example `sp_send_dbmail`, `xp_cmdshell` or a call
+  over a linked server,
+- statements SQL Server refuses inside a transaction, such as `CREATE DATABASE`, which fail instead.
+
+Give an `MSSQL` environment a login that may only read, for example a user in the role
+`db_datareader` and nothing more. That, not the hub, is what keeps such a database unchanged; the
+hub's `read-only: true` still keeps `execute_write_statement` away from it.
+
 ### Microsoft Entra ID
 
-Azure Database for PostgreSQL can admit users by their Microsoft Entra ID sign-in instead of a
-password. Such an environment names an Entra account; you sign in once on the
+Azure Database for PostgreSQL and Azure SQL Database can admit users by their Microsoft Entra ID
+sign-in instead of a password. Such an environment names an Entra account; you sign in once on the
 [status page](#status-page), and from then on the server renews the access token on its own.
 
 ```yaml
@@ -196,9 +233,24 @@ mcp-hub:
 | `client-id` | no | The application that signs in. See [the client ID](#the-client-id). |
 | `pgpass-file` | no | A PostgreSQL password file to write the current token to, for other clients. See [sharing the sign-in](#sharing-the-sign-in-with-other-clients). |
 
-- `username` is the database role the token is mapped to: your own user principal name, or the
-  name of an Entra group that was made a principal of the database. There is no password.
-- Only `POSTGRESQL` environments can use `ENTRA`. Oracle and Grafana refuse it at startup.
+- For PostgreSQL, `username` is the database role the token is mapped to: your own user principal
+  name, or the name of an Entra group that was made a principal of the database. There is no password.
+- For Azure SQL, leave `username` out: the database reads the user from the token, which must be a
+  user of the database (`CREATE USER [you@example.com] FROM EXTERNAL PROVIDER`), directly or
+  through a group.
+
+  ```yaml
+  AZURE_ORDERS_DB:
+    type: MSSQL
+    description: Orders on Azure SQL. Use it for orders and their lines.
+    url: jdbc:sqlserver://orders.database.windows.net:1433;databaseName=orders;encrypt=true
+    authentication: ENTRA
+    entra-account: WORK
+  ```
+
+- The sign-in asks for a token for Azure's open-source databases; a token for Azure SQL follows from
+  the same sign-in when an `MSSQL` environment first needs one, without signing in again.
+- Only `POSTGRESQL` and `MSSQL` environments can use `ENTRA`. Oracle and Grafana refuse it at startup.
 - Every environment naming the same account shares its sign-in, so several databases reached as
   the same person need only one. A second account is needed only for a different user or a
   different tenant. The subscription `az account set` selects plays no part in a database token.
@@ -894,8 +946,12 @@ and `latest`. It then creates a GitHub Release from the version's section of [`C
   as a password. Everything around the sign-in is covered that way: renewing, refusing, signing
   out and tagging connections. The conversation with Entra and your organisation's Conditional
   Access policies are verified by hand only.
-- **Entra sign-in is for Azure Database for PostgreSQL only.** The token is requested for the
-  resource Azure's open-source databases share; Oracle and Grafana do not accept it.
+- **Entra sign-in is for Azure Database for PostgreSQL and Azure SQL Database only.** Tokens are
+  requested for the resources those two accept; Oracle and Grafana do not accept them. The token
+  for Azure SQL and its use by the SQL Server driver are tested against a stand-in only, as no test
+  can reach a real Azure SQL Database.
+- **SQL Server reads under a rollback, not a read-only transaction.** See [MSSQL](#mssql); the
+  account an `MSSQL` environment signs in with must be one that may only read.
 - **Jira is tested against a stand-in.** Jira Cloud cannot run in a test, so a local server answers
   in its place with answers taken from a real site and anonymised. That the real API reads and
   writes the same way was verified by hand.

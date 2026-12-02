@@ -16,6 +16,7 @@ class CatalogReader(
     private val readOnlySession: ReadOnlySession,
     private val oracleCatalog: OracleCatalog,
     private val postgresCatalog: PostgresCatalog,
+    private val mssqlCatalog: MssqlCatalog,
 ) {
 
     fun describeTables(
@@ -53,6 +54,7 @@ class CatalogReader(
         when (environment.settings.type) {
             EnvironmentType.ORACLE -> oracleCatalog
             EnvironmentType.POSTGRESQL -> postgresCatalog
+            EnvironmentType.MSSQL -> mssqlCatalog
             // Unreachable: only database environments become a DatabaseEnvironment at all.
             EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA ->
                 error("${environment.name} is a ${environment.settings.type} instance and has no SQL catalog.")
