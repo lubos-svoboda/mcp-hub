@@ -5,10 +5,12 @@ import org.junit.jupiter.api.Test
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.method.tool.ReturnMode
 import org.springframework.ai.mcp.annotation.method.tool.SyncMcpToolMethodCallback
+import org.slf4j.MDC
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory
 import java.sql.SQLException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -23,6 +25,19 @@ open class FailingTools {
 
     @McpTool(name = "silent_failure", description = "Throws an exception carrying no message.")
     open fun silentFailure(): String = throw InterruptedException()
+}
+
+/** Tools that answer with the environment their log lines would carry. */
+open class EnvironmentTools {
+
+    @McpTool(name = "environment_tool", description = "Works on one environment.")
+    open fun environmentTool(statement: String, environment: String): String? = MDC.get(ToolCallAspect.ENVIRONMENT)
+
+    @McpTool(name = "failing_environment_tool", description = "Fails on one environment.")
+    open fun failingEnvironmentTool(environment: String): String = throw IllegalStateException("refused")
+
+    @McpTool(name = "hub_tool", description = "Works on no environment.")
+    open fun hubTool(statement: String): String? = MDC.get(ToolCallAspect.ENVIRONMENT)
 }
 
 class ToolCallAspectTest {
@@ -44,6 +59,25 @@ class ToolCallAspectTest {
         val failure = assertFailsWith<RuntimeException> { tools.silentFailure() }
 
         assertEquals("InterruptedException with no message", failure.message)
+    }
+
+    private val environmentTools = AspectJProxyFactory(EnvironmentTools())
+        .apply { addAspect(ToolCallAspect()) }
+        .getProxy<EnvironmentTools>()
+
+    /** The log pattern shows it as [ORACLE_REGV_DB], so the lines of one call say where it went. */
+    @Test
+    fun `the log lines of a call carry the environment it works on, and only those`() {
+        assertEquals("ORACLE_REGV_DB", environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB"))
+        assertNull(MDC.get(ToolCallAspect.ENVIRONMENT))
+
+        assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
+        assertNull(MDC.get(ToolCallAspect.ENVIRONMENT))
+    }
+
+    @Test
+    fun `a tool without an environment leaves the log lines without one`() {
+        assertNull(environmentTools.hubTool("ORACLE_REGV_DB"))
     }
 
     /**

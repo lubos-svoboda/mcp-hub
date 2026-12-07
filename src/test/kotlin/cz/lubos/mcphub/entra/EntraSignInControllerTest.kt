@@ -13,6 +13,7 @@ import cz.lubos.mcphub.target.ConnectionProbe
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl
@@ -38,7 +39,7 @@ class EntraSignInControllerTest {
             connectionProbe,
             PgpassExport(hubProperties, accounts),
         ),
-        StatusController(EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts)), connectionProbe, ReleaseCheck(currentVersion = null, builtAt = null, enabled = false)),
+        StatusController(EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts)), connectionProbe, ReleaseCheck(currentVersion = null, builtAt = null, enabled = false), StandardEnvironment()),
     ).build()
 
     @AfterEach

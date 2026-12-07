@@ -44,7 +44,7 @@ class EnvironmentDetailControllerTest {
             refresh()
         },
     )
-    private val controller = EnvironmentDetailController(reporter, toolCatalog, jiraRegistry)
+    private val controller = EnvironmentDetailController(reporter, toolCatalog, jiraRegistry, probe)
 
     @Test
     fun `the detail lists the tools of the environment's kind with their mode, description and parameters`() {
@@ -52,8 +52,8 @@ class EnvironmentDetailControllerTest {
 
         assertThat(page)
             .contains("<h1>JIRA</h1>")
-            .contains("<dt>Access</dt><dd><strong>writable</strong> · projects OPS, SHOP</dd>")
-            .contains("<h2>Tools (15)</h2>")
+            .contains("""<div class="label">Access</div><div class="value"><span class="pill write">writable</span> projects OPS, SHOP</div>""")
+            .contains("""<h2>Tools</h2><span class="muted">6 read · 9 write</span>""")
             .contains("""<summary><code>get_jira_issue</code><span class="mode">read</span>""")
             .contains("""<summary><code>create_jira_issue</code><span class="mode write">write</span>""")
             .contains("<tr><td><code>keys</code></td><td>yes</td><td>Keys of the issues")
@@ -65,12 +65,19 @@ class EnvironmentDetailControllerTest {
     fun `on a read-only environment the writing tools are marked unavailable`() {
         val page = controller.environmentPage("JIRA_READER")
 
-        assertThat(page).contains("<dt>Access</dt><dd>read-only</dd>")
-            .contains("""<details class="tool unavailable">""")
+        assertThat(page).contains("""<div class="label">Access</div><div class="value"><span class="pill">read-only</span></div>""")
+            .contains("""<details class="tool unavailable" """)
             .contains("Not available: the environment is read-only.")
         val writingTools = toolCatalog.toolsFor(EnvironmentType.JIRA).count { !it.readOnly }
-        assertThat(page.split("""<details class="tool unavailable">""")).hasSize(1 + writingTools)
+        assertThat(page.split("""<details class="tool unavailable" """)).hasSize(1 + writingTools)
         assertThat(writingTools).isEqualTo(9)
+    }
+
+    /** Check now on the detail asks to come back to it instead of to the overview. */
+    @Test
+    fun `the check on the detail page returns to the detail`() {
+        assertThat(controller.environmentPage("JIRA"))
+            .contains("""<form id="check" class="check" data-live method="post" action="/status/check/JIRA"><input type="hidden" name="return" value="detail">""")
     }
 
     @Test

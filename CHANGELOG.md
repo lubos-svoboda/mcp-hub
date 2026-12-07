@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+### Changed
+
+- The status page groups the environments into a folding section per kind, databases first, each
+  with the product's logo and how many of its environments are down. A filter searches names and
+  descriptions, two buttons fold or unfold every section at once, a column header sorts a section,
+  and the browser remembers the filter, the sort and the folded sections. A whole row opens the
+  environment's detail.
+- The status page and the detail of an environment update themselves in place instead of
+  reloading, so a typed filter or a folded section stays as it is; without JavaScript they still
+  reload. The browser tab's icon is the hub's mark, red while an environment is down, yellow while one is
+  connecting and green otherwise.
+- The header of the status page has the hub's own mark, and the time of the last check moved next
+  to *Check now*. The version opens a panel with when it was released or built, since when the
+  hub runs, the configuration file it was started with and the state of the release check; a newer
+  release turns the version into its announcement instead of a banner.
+- While the hub does not answer, the pages say since when and dim what they show, instead of a
+  second line next to a time that no longer moves.
+- An Entra account waiting for its sign-in no longer has a banner of its own above its card: the
+  card takes the colour of its state, says how many environments cannot connect until the sign-in
+  and offers it.
+- The detail of an environment shows its state, pool usage, Entra account and last error, checks
+  it with *Check now* and stays on the detail, and filters its tools.
+- A log line names its logger by the class alone instead of its whole package, and a line logged
+  during a tool call carries the environment the tool works on, as `[ORACLE_REGV_DB]` after
+  `[mcphub]`.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added
@@ -223,7 +251,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.7.0...v0.8.0

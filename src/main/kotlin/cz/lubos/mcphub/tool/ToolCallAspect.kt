@@ -6,6 +6,7 @@ import org.aspectj.lang.annotation.Around
 import org.aspectj.lang.annotation.Aspect
 import org.aspectj.lang.reflect.MethodSignature
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.stereotype.Component
 import java.util.concurrent.atomic.AtomicLong
@@ -29,8 +30,9 @@ class ToolCallAspect {
         val toolName = toolName(joinPoint)
         val startedAt = System.nanoTime()
 
-        logger.info("#{} → {}({})", call, toolName, describeArguments(joinPoint.args))
+        environmentArgument(joinPoint)?.let { MDC.put(ENVIRONMENT, it) }
         try {
+            logger.info("#{} → {}({})", call, toolName, describeArguments(joinPoint.args))
             val result = joinPoint.proceed()
             logger.info("#{} ← {} ok in {} ms, {}", call, toolName, elapsed(startedAt), describeResult(result))
             return result
@@ -45,7 +47,18 @@ class ToolCallAspect {
                 failure.message?.lineSequence()?.firstOrNull() ?: failure.javaClass.simpleName,
             )
             throw reportable(failure)
+        } finally {
+            MDC.remove(ENVIRONMENT)
         }
+    }
+
+    /**
+     * The environment the tool works on, for the log lines of the call; tools such as
+     * list_environments have none. Threads the tool starts itself do not inherit it.
+     */
+    private fun environmentArgument(joinPoint: ProceedingJoinPoint): String? {
+        val index = (joinPoint.signature as MethodSignature).parameterNames?.indexOf(ENVIRONMENT) ?: -1
+        return if (index < 0) null else joinPoint.args[index] as? String
     }
 
     /**
@@ -90,9 +103,12 @@ class ToolCallAspect {
         return if (singleLine.length <= limit) singleLine else singleLine.take(limit) + "…"
     }
 
-    private companion object {
-        const val ARGUMENT_CHARACTERS = 2_000
-        const val LINE_CHARACTERS = 4_000
-        val WHITESPACE = Regex("\\s+")
+    companion object {
+        /** The MDC key the log pattern in logback-spring.xml shows as [ENVIRONMENT_NAME]. */
+        const val ENVIRONMENT = "environment"
+
+        private const val ARGUMENT_CHARACTERS = 2_000
+        private const val LINE_CHARACTERS = 4_000
+        private val WHITESPACE = Regex("\\s+")
     }
 }
