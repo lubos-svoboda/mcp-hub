@@ -11,6 +11,7 @@ import cz.lubos.mcphub.database.CredentialRefusal
 import cz.lubos.mcphub.database.EnvironmentRegistry
 import cz.lubos.mcphub.entra.EntraAccountRegistry
 import cz.lubos.mcphub.entra.EntraAccountState
+import cz.lubos.mcphub.entra.EntraSignInRequiredException
 import cz.lubos.mcphub.entra.PgpassExport
 import cz.lubos.mcphub.support.FakeEntraTokenClient
 import cz.lubos.mcphub.support.FakeEntraTokenClient.Companion.TENANT_ID
@@ -23,9 +24,13 @@ import cz.lubos.mcphub.support.awaitIdle
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.springframework.core.env.StandardEnvironment
+import org.springframework.mock.env.MockEnvironment
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.net.URI
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -53,7 +58,7 @@ class StatusControllerTest {
     private val connectionProbe = ConnectionProbe(listOf(environmentRegistry), hubProperties)
     private val releaseCheck = ReleaseCheck(currentVersion = "0.5.0", builtAt = Instant.parse("2026-10-21T08:00:00Z"), enabled = false)
     private val reporter = EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts))
-    private val controller = StatusController(reporter, connectionProbe, releaseCheck)
+    private val controller = StatusController(reporter, connectionProbe, releaseCheck, StandardEnvironment())
 
     @AfterEach
     fun close() = environmentRegistry.close()
@@ -63,16 +68,33 @@ class StatusControllerTest {
         val page = controller.statusAsPage()
 
         assertThat(page).contains("<h2>Entra accounts</h2>")
-        assertThat(page).contains("""<a class="button" href="/entra/sign-in/WORK">Sign in</a>""")
-        assertThat(page).contains("Entra WORK")
-        assertThat(page).contains("""<div class="banner">Entra account <strong>WORK</strong> is not signed in, so 1""")
+            .contains("""<div class="account signed_out">""")
+            .contains("""<span class="waiting">1 environment cannot connect until you sign in.</span>""")
+            .contains("Entra WORK")
+        assertThat(page.split("""href="/entra/sign-in/WORK"""")).describedAs("one sign-in link").hasSize(2)
+        assertThat(page).contains("""<a class="button primary action" href="/entra/sign-in/WORK">Sign in</a>""")
+            .doesNotContain("""<div class="banner">""")
     }
 
     @Test
-    fun `a signed-in account leaves no banner`() {
+    fun `an account whose sign-in expired asks to sign in again and keeps Entra's reason`() {
+        val account = accounts.requireAccount("WORK")
+        account.completeSignIn("code", "http://localhost:8282/", "verifier")
+        tokenClient.refreshFailure = EntraSignInRequiredException("Entra asks for a new sign-in (invalid_grant): expired")
+        clock.advance(Duration.ofMinutes(58))
+        assertThrows<EntraSignInRequiredException> { account.accessToken() }
+
+        assertThat(controller.statusAsPage())
+            .contains("""<div class="account sign_in_required">""")
+            .contains("""<span class="waiting">1 environment cannot connect until you sign in again.</span>""")
+            .contains("invalid_grant")
+    }
+
+    @Test
+    fun `a signed-in account says nothing about waiting environments`() {
         accounts.requireAccount("WORK").completeSignIn("code", "http://localhost:8282/", "verifier")
 
-        assertThat(controller.statusAsPage()).doesNotContain("""<div class="banner">""")
+        assertThat(controller.statusAsPage()).contains("""<div class="account signed_in">""").doesNotContain("cannot connect")
     }
 
     @Test
@@ -100,7 +122,7 @@ class StatusControllerTest {
             PgpassExport(HubProperties(), plainAccounts),
         )
 
-        assertThat(StatusController(plainReporter, plainProbe, releaseCheck).statusAsPage()).doesNotContain("Entra accounts")
+        assertThat(StatusController(plainReporter, plainProbe, releaseCheck, StandardEnvironment()).statusAsPage()).doesNotContain("Entra accounts")
     }
 
     /** A missing sign-in keeps databases down, so the accounts come before the environments they serve. */
@@ -109,13 +131,67 @@ class StatusControllerTest {
         val page = controller.statusAsPage()
 
         assertThat(page.indexOf("<h2>Entra accounts</h2>")).isGreaterThan(0).isLessThan(page.indexOf("<h2>Environments</h2>"))
-        assertThat(page.indexOf("<h2>Environments</h2>")).isLessThan(page.indexOf("<th>Environment</th>"))
+        assertThat(page.indexOf("<h2>Environments</h2>")).isLessThan(page.indexOf("""<th data-sort="name">"""))
+    }
+
+    /** The whole row opens the detail; its data attributes let the page sort and filter without the server. */
+    @Test
+    fun `each environment links to its detail and carries what the page sorts and filters by`() {
+        val page = controller.statusAsPage()
+
+        assertThat(page)
+            .contains("""<a class="environment" href="/status/environment/AZURE_EXAMPLE_DB">AZURE_EXAMPLE_DB</a>""")
+            .contains(
+                """<tr class="environment" data-href="/status/environment/AZURE_EXAMPLE_DB" data-order="0" """ +
+                    """data-name="AZURE_EXAMPLE_DB" data-state="CONNECTING" """,
+            )
+            .contains("""data-search="azure_example_db example database on azure">""")
+    }
+
+    /** The databases come first whatever order the configuration lists them in, and each section sums up its state. */
+    @Test
+    fun `environments are grouped by kind in a fixed order, each section saying how many are down`() {
+        val registry = object : TargetRegistry {
+            override fun targets(): Collection<ProbeTarget> = listOf(
+                fakeTarget("LOGS", EnvironmentType.GRAFANA),
+                fakeTarget("SHOP_DB", EnvironmentType.POSTGRESQL),
+                fakeTarget("LEGACY_DB", EnvironmentType.ORACLE, failure = "ORA-12541: no listener"),
+                fakeTarget("ARCHIVE_DB", EnvironmentType.ORACLE),
+            )
+        }
+        val probe = ConnectionProbe(listOf(registry), HubProperties())
+        probe.probeAllInBackground()
+        probe.awaitIdle()
+
+        val page = StatusController(
+            EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts)),
+            probe,
+            releaseCheck,
+            StandardEnvironment(),
+        ).statusAsPage()
+
+        val oracle = page.indexOf("""<details class="kind" data-kind="ORACLE" open>""")
+        val postgresql = page.indexOf("""<details class="kind" data-kind="POSTGRESQL" open>""")
+        val grafana = page.indexOf("""<details class="kind" data-kind="GRAFANA" open>""")
+        assertThat(oracle).isGreaterThan(0).isLessThan(postgresql)
+        assertThat(postgresql).isLessThan(grafana)
+        assertThat(page.substring(oracle, postgresql))
+            .contains("""<span class="kind-name">Oracle</span><span class="muted">2 environments</span><span class="badge down">1 down</span>""")
+            .contains("""data-name="LEGACY_DB" data-state="DOWN"""")
+        assertThat(page.substring(postgresql, grafana)).contains("""<span class="muted">1 environment</span><span class="badge up">All up</span>""")
+        assertThat(page).doesNotContain("data-kind=\"HARBOR\"").contains("%23d93a30")
+        assertThat(page.indexOf("<h2>Environments</h2>"))
+            .isLessThan(page.indexOf("""<button type="button" id="collapse-all" class="icon" title="Collapse all""""))
+            .isLessThan(page.indexOf("""<button type="button" id="expand-all" class="icon" title="Expand all""""))
+            .isGreaterThan(0)
     }
 
     @Test
-    fun `each environment links to its detail with the tools`() {
-        assertThat(controller.statusAsPage())
-            .contains("""<a class="environment" href="/status/environment/AZURE_EXAMPLE_DB" title="Tools of this environment">AZURE_EXAMPLE_DB</a>""")
+    fun `a check started on the detail page returns to it, any other to the overview`() {
+        assertThat(controller.checkOne("AZURE_EXAMPLE_DB", StatusController.RETURN_TO_DETAIL).headers.location)
+            .isEqualTo(URI.create("/status/environment/AZURE_EXAMPLE_DB"))
+        assertThat(controller.checkOne("AZURE_EXAMPLE_DB", null).headers.location).isEqualTo(URI.create("/status"))
+        connectionProbe.awaitIdle()
     }
 
     /** Right after a sign-in or a click on Check now the outcome is seconds away, not a whole reload. */
@@ -136,7 +212,7 @@ class StatusControllerTest {
             override fun targets(): Collection<ProbeTarget> = listOf(slowTarget)
         }
         val probe = ConnectionProbe(listOf(registry), HubProperties())
-        val page = StatusController(EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts)), probe, releaseCheck)
+        val page = StatusController(EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts)), probe, releaseCheck, StandardEnvironment())
 
         probe.probeAllInBackground()
         val whileChecking = page.statusAsPage()
@@ -145,7 +221,7 @@ class StatusControllerTest {
         val afterwards = page.statusAsPage()
 
         assertThat(whileChecking).contains("Checking environments").contains("""content="2"""")
-        assertThat(afterwards).contains("""Checked <time datetime="20""").contains("countdown").contains("""content="10"""").doesNotContain("spinner\"")
+        assertThat(afterwards).contains("""Checked <time class="short" datetime="20""").contains("countdown").contains("""content="10"""").doesNotContain("spinner\"")
     }
 
     @Test
@@ -165,8 +241,8 @@ class StatusControllerTest {
         val probe = ConnectionProbe(listOf(registry), HubProperties())
         val reporter = EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts))
 
-        val page = StatusController(reporter, probe, releaseCheck).statusAsPage()
-        val environment = StatusController(reporter, probe, releaseCheck).statusAsJson().single()
+        val page = StatusController(reporter, probe, releaseCheck, StandardEnvironment()).statusAsPage()
+        val environment = StatusController(reporter, probe, releaseCheck, StandardEnvironment()).statusAsJson().single()
 
         assertThat(page).contains("""<div class="banner refused">""")
             .contains("<strong>ORACLE_SHARED_DB</strong> refused its credentials")
@@ -181,13 +257,34 @@ class StatusControllerTest {
     }
 
     @Test
-    fun `the header shows the running version, linked to its release, and when it was released`() {
+    fun `the header shows the running version, which opens when it was released and how the hub runs`() {
         val page = controller.statusAsPage()
 
         assertThat(page)
-            .contains("""<a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.0">v0.5.0</a>""")
-            .contains("""released <time class="exact" datetime="2026-10-21T08:00:00Z">""")
-            .doesNotContain("is available")
+            .contains("""<summary class="chip">v0.5.0 """)
+            .contains("""<dt>Version</dt><dd><a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.0">v0.5.0</a></dd>""")
+            .contains("""<dt>Released</dt><dd><time class="exact" datetime="2026-10-21T08:00:00Z">""")
+            .contains("<dt>Running since</dt><dd><time datetime=")
+            .contains("<dt>Update check</dt><dd>off</dd>")
+            .doesNotContain("chip new", "<dt>Newer release</dt>", "<dt>Configuration</dt>")
+    }
+
+    @Test
+    fun `a release check GitHub did not answer says why`() {
+        val unanswered = ReleaseCheck("0.5.0", null, enabled = true, latestReleaseUri = URI.create("http://127.0.0.1:1/"))
+            .also(ReleaseCheck::refresh)
+
+        assertThat(StatusController(reporter, connectionProbe, unanswered, StandardEnvironment()).statusAsPage())
+            .contains("""<dt>Update check</dt><dd>failed: <span class="note error">""")
+    }
+
+    /** The image and a run from a checkout name the configuration file with Spring's own property. */
+    @Test
+    fun `the configuration file the hub was started with is named without its prefixes`() {
+        val environment = MockEnvironment().withProperty("spring.config.additional-location", "optional:file:/config/application.yaml")
+
+        assertThat(StatusController(reporter, connectionProbe, releaseCheck, environment).statusAsPage())
+            .contains("<dt>Configuration</dt><dd>/config/application.yaml</dd>")
     }
 
     @Test
@@ -207,11 +304,23 @@ class StatusControllerTest {
             server.stop(0)
         }
 
-        val page = StatusController(reporter, connectionProbe, outdated).statusAsPage()
+        val page = StatusController(reporter, connectionProbe, outdated, StandardEnvironment()).statusAsPage()
 
         assertThat(page)
-            .contains("MCP Hub <strong>0.5.1</strong> is available")
-            .contains("""<a class="button" href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1">Release notes</a>""")
+            .contains("""<summary class="chip new">""")
+            .contains(" v0.5.1 available ")
+            .contains("""<dt>Newer release</dt><dd><a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1">v0.5.1</a></dd>""")
+            .contains("""<a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1">Release notes</a>""")
+            .contains("<dt>Update check</dt><dd>on, checked <time datetime=")
+            .doesNotContain("""<div class="banner">""")
+    }
+
+    private fun fakeTarget(name: String, type: EnvironmentType, failure: String? = null) = object : ProbeTarget {
+        override val name = name
+        override val description = "Fake $name"
+        override val type = type
+        override val readOnly = true
+        override fun checkReachable(): String? = failure?.let { throw java.sql.SQLException(it) }
     }
 
     private companion object {

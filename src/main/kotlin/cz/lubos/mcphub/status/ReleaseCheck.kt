@@ -28,7 +28,7 @@ class ReleaseCheck internal constructor(
     /** Null when the jar carries no build information, as in a test run from the IDE. */
     val currentVersion: String?,
     val builtAt: Instant?,
-    private val enabled: Boolean,
+    val enabled: Boolean,
     private val latestReleaseUri: URI = LATEST_RELEASE_URI,
     private val httpClient: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
 ) {
@@ -48,6 +48,16 @@ class ReleaseCheck internal constructor(
 
     @Volatile
     private var lastFailure: String? = null
+
+    @Volatile
+    private var lastSuccessAt: Instant? = null
+
+    /** Why the last check failed; null once a check succeeds again. */
+    val lastCheckFailure: String?
+        get() = lastFailure
+
+    val lastCheckedAt: Instant?
+        get() = lastSuccessAt
 
     /** A release's own page when this is one, otherwise the repository. */
     val currentVersionUrl: String
@@ -80,6 +90,7 @@ class ReleaseCheck internal constructor(
             }
             latestRelease = found
             lastFailure = null
+            lastSuccessAt = Instant.now()
         } catch (failure: Exception) {
             val reason = failure.message ?: failure.javaClass.simpleName
             if (reason != lastFailure) {

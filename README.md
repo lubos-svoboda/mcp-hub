@@ -259,7 +259,8 @@ mcp-hub:
 
 **Signing in.** Until an account is signed in, its environments are down with the reason
 `Entra account WORK is not signed in; sign in at http://localhost:8282/status.`, so an assistant
-can pass the address on, and a banner at the top of the status page offers the sign-in.
+can pass the address on, and the account's card at the top of the status page says how many
+environments wait for it and offers the sign-in.
 
 ```
 /status ─ Sign in ─▶ Microsoft sign-in in your browser (MFA, …) ─▶ back to /status
@@ -677,13 +678,28 @@ why.
 
 ## Status page
 
-![Status page with reachable and unreachable environments, an Azure database waiting for its Entra sign-in and the Entra account offering to sign in](docs/status-page.png)
+![Status page: the Entra account WORK signed out and offering to sign in, then one section per kind of environment with its logo and how many are down; PostgreSQL and Grafana unfolded with each environment's state, since when it holds and access, two PostgreSQL databases up and an Azure database down until the sign-in, and the other kinds folded](docs/status-page.png)
 
 | Address | Content |
 |---|---|
-| <http://127.0.0.1:8282/status> | The running version, linked to its release, and when it was built, with a banner when GitHub has a newer release. Every environment with its state, since when it holds, access mode, pool usage and last error, and every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. *Check now* checks every environment at once and *Check* one of them; while a check runs the page reloads every 2 seconds, otherwise every 10, and times read as how long ago or how soon they are, in your browser's language. `/` redirects here. |
+| <http://127.0.0.1:8282/status> | The running version, which opens when it was released or built, since when the hub runs, the configuration file it was started with, the state of the release check and links to the release notes and GitHub; when GitHub has a newer release, the version turns into its announcement. When the environments were last checked, next to *Check now*. Every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. Below them one folding section per kind of environment, databases first, each saying how many of its environments are down; a row shows an environment's state, since when it holds, access mode and last error. The filter above the sections searches names and descriptions, two buttons next to it fold or unfold every section, and a column header sorts its section; the filter, the sort and the folded sections are remembered by the browser. *Check now* checks every environment at once and the button in a row one of them. The browser tab's icon is the hub's mark, red while any environment is down. `/` redirects here. |
 | <http://127.0.0.1:8282/status.json> | The same as JSON, for scripts and monitoring. |
-| `/status/environment/<name>` | Opened by an environment's name on the status page: its type, description, access (for Jira the writable projects) and every tool a client can use on it, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. Writing tools on a read-only environment are marked unavailable. |
+| `/status/environment/<name>` | Opened by a click on an environment's row: its state, type, description, access (for Jira the writable projects), pool usage, Entra account and last error, a button that checks it, and every tool a client can use on it, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. A filter searches the tools, and writing tools on a read-only environment are marked unavailable. |
+
+![Detail of the read-only PostgreSQL environment POSTGRES_CATALOG_DB: up, its type, access, since when and pool usage, then its tools, the writing one marked unavailable, and run_sql_query opened to its description and parameters](docs/environment-detail.png)
+
+Both pages update themselves in place, every 2 seconds while a check runs and every 10 otherwise,
+without reloading, so a folded section or a typed filter stays as it is; times read as how long ago
+or how soon they are, in your browser's language. After a restart of the hub an open page loads
+again whole, and the detail of an environment that is no longer configured goes to the overview.
+While the hub does not answer, the pages say since when and dim what they show. Without
+JavaScript the pages reload themselves instead.
+
+The logos of Oracle, PostgreSQL, Grafana, Harbor, JFrog Artifactory and Jira come from
+[Simple Icons](https://simpleicons.org) (CC0 1.0), the logo of Microsoft SQL Server from
+[Devicon](https://devicon.dev) (MIT License), and the other icons from
+[Tabler Icons](https://tabler.io/icons) (MIT License). The logos are trademarks of their owners and
+show only which product an environment runs on. The hub's own mark is drawn for this project.
 
 ### Refused credentials
 
@@ -721,6 +737,17 @@ tie them together when sessions interleave:
 #8 → execute_write_statement(POSTGRES_LOCAL_DB, update products set price = 10 where id = 3)
 #8 ✗ execute_write_statement failed in 3 ms: ERROR: relation "products" does not exist
 ```
+
+Each line logged during a tool call names the environment the tool works on after the
+application's name, so a call's lines can be picked out by environment as well. The logger
+shows as its class alone:
+
+```
+2026-12-07T09:12:03.418Z  INFO 1 --- [mcphub] [ORACLE_SALES_DB] [    virtual-901] ToolCallAspect       : #7 → run_sql_query(…)
+```
+
+Lines logged outside a tool call, such as those of the probe, have no environment there, and
+neither do lines of the threads a Jira tool starts to ask Jira several things at once.
 
 Arguments are logged shortened to one line, so a query's text appears in the log. A change of an
 environment's state is logged once, when it happens, not on every probe. Every committed write
