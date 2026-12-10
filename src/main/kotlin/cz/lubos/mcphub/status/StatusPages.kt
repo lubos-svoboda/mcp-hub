@@ -2,7 +2,6 @@ package cz.lubos.mcphub.status
 
 import cz.lubos.mcphub.config.EnvironmentType
 import cz.lubos.mcphub.entra.EntraAccountState
-import cz.lubos.mcphub.logging.LogEntry
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
 import java.net.URLEncoder
@@ -19,7 +18,7 @@ private const val RELOAD_SECONDS = 10
  * Differs after every restart of the hub, so an open page sees that the hub may now run another version
  * or configuration and loads itself again whole, its script and style included.
  */
-private val RUN_ID = UUID.randomUUID().toString()
+internal val RUN_ID = UUID.randomUUID().toString()
 
 internal fun reloadSeconds(connectionProbe: ConnectionProbe) =
     if (connectionProbe.isProbing) RELOAD_SECONDS_WHILE_CHECKING else RELOAD_SECONDS
@@ -30,7 +29,20 @@ internal fun environmentPath(environmentName: String) =
 internal fun checkPath(environmentName: String) =
     "/status/check/${URLEncoder.encode(environmentName, StandardCharsets.UTF_8)}"
 
+/**
+ * A link to another site, [html] being its text: it opens in a new tab, so the hub's page stays open, and
+ * its icon says it leads away. The other site learns neither the page it came from nor gets a hold of it.
+ */
+internal fun externalLink(url: String, html: String) =
+    """<a class="external" href="${escape(url)}" target="_blank" rel="noopener noreferrer" title="Opens in a new tab">$html$EXTERNAL_LINK_ICON</a>"""
+
 internal const val LOG_PATH = "/status/log"
+
+internal const val LOG_STREAM_PATH = "/status/log/stream"
+
+/** The stream of new lines for a page of this run of the hub: of [environment], or of the whole log without it. */
+internal fun logStreamPath(environment: String?) =
+    "$LOG_STREAM_PATH?run=$RUN_ID" + (environment?.let { "&environment=" + URLEncoder.encode(it, StandardCharsets.UTF_8) } ?: "")
 
 /** The product's own logo, served from `static/logos`; the name next to it says what it is. */
 internal fun logo(type: EnvironmentType) = """<img class="logo" src="/logos/${type.name.lowercase()}.svg" alt="">"""
@@ -120,12 +132,20 @@ internal val SORT_ICON = icon("""<path d="M8 9l4 -4l4 4"/><path d="M16 15l-4 4l-
 internal val ARROW_DOWN_ICON = icon("""<path d="M12 5l0 14"/><path d="M18 13l-6 6"/><path d="M6 13l6 6"/>""")
 
 /** Drawn here in the style of Tabler Icons: chevrons pointing in fold every section, pointing out unfold them. */
+internal val EXTERNAL_LINK_ICON = icon(
+    """<path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/>""",
+)
 internal val COLLAPSE_ALL_ICON = icon("""<path d="M7 4l5 5l5 -5"/><path d="M7 20l5 -5l5 5"/>""")
 internal val EXPAND_ALL_ICON = icon("""<path d="M7 9l5 -5l5 5"/><path d="M7 15l5 5l5 -5"/>""")
 internal val COPY_ICON = icon(
     """<path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/>""" +
         """<path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/>""",
 )
+internal val CHECK_ICON = icon("""<path d="M5 12l5 5l10 -10"/>""")
+
+/** The copy icon, which a tick replaces for a moment once the text is copied; see [COPY_SCRIPT]. */
+internal val COPY_ICONS = """<span class="idle-icon">$COPY_ICON</span><span class="done-icon">$CHECK_ICON</span>"""
+
 internal val LOG_ICON = icon(
     """<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/>""" +
         """<path d="M9 9l1 0"/><path d="M9 13l6 0"/><path d="M9 17l6 0"/>""",
@@ -184,6 +204,8 @@ internal const val STATUS_PAGE_STYLE = """
     details.about dt { color: var(--muted); }
     details.about dd { margin: 0; overflow-wrap: anywhere; }
     details.about .links { display: flex; gap: 1rem; }
+    a.external { display: inline-flex; align-items: center; gap: .25em; }
+    a.external svg.icon { width: .85em; height: .85em; opacity: .75; }
     .spinner { width: .9em; height: .9em; border: 2px solid var(--border); border-top-color: var(--muted);
       border-radius: 50%; animation: spin .8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -201,6 +223,16 @@ internal const val STATUS_PAGE_STYLE = """
       border: 1px solid var(--control-border); border-radius: 6px; background: var(--control); color: inherit;
       text-decoration: none; cursor: pointer; white-space: nowrap; }
     button.icon { padding: .2rem .3rem; }
+    /* A button gives way under the pointer, so a click is felt even before what it does shows. */
+    .button:active, button:active { transform: translateY(1px); filter: brightness(.9); }
+    button .idle-icon, button .done-icon { display: inline-flex; }
+    button .done-icon, button.copied .idle-icon { display: none; }
+    button.copied .done-icon { display: inline-flex; }
+    button.copied { color: var(--up); border-color: var(--up); }
+    button.failed { color: var(--down); border-color: var(--down); }
+    pre.log-detail.flash { animation: flash .9s ease-out; }
+    @keyframes flash { from { box-shadow: 0 0 0 2px var(--link); } to { box-shadow: 0 0 0 2px transparent; } }
+    @media (prefers-reduced-motion: reduce) { pre.log-detail.flash { animation: none; } }
     svg.icon { width: 1em; height: 1em; flex: none; }
     img.logo { width: 1.4rem; height: 1.4rem; flex: none; }
     input[type=search] { font: inherit; padding: .25rem .6rem; border: 1px solid var(--control-border); border-radius: 6px;
@@ -236,10 +268,10 @@ internal const val STATUS_PAGE_STYLE = """
     table { border-collapse: collapse; width: 100%; }
     th, td { text-align: left; padding: .45rem .8rem; border-top: 1px solid var(--border); vertical-align: middle; }
     th { font-weight: 600; color: var(--muted); font-size: .85em; }
-    th button.sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: .25rem; }
-    th button.sort:focus-visible { outline: 2px solid var(--link); }
-    th[aria-sort=ascending], th[aria-sort=descending] { color: var(--text); }
-    th[aria-sort=ascending] .order.descending, th[aria-sort=descending] .order.ascending { display: none; }
+    button.sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: .25rem; }
+    button.sort:focus-visible { outline: 2px solid var(--link); }
+    [aria-sort=ascending], [aria-sort=descending] { color: var(--text); }
+    [aria-sort=ascending] .order.descending, [aria-sort=descending] .order.ascending { display: none; }
     .order { display: inline-flex; }
     tr.environment[data-href] { cursor: pointer; }
     tr.environment:hover td { background: var(--hover); }
@@ -287,23 +319,57 @@ internal const val STATUS_PAGE_STYLE = """
       max-height: 20rem; overflow: auto; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: 8px;
       background: var(--page); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
     details.multiselect label { display: flex; align-items: center; gap: .4rem; padding: .15rem 0; white-space: nowrap; cursor: pointer; }
-    table.log { font-size: .9em; }
-    table.log td { vertical-align: top; padding: .25rem .6rem; }
-    table.log td.time, table.log td.environment, table.log td.logger { color: var(--muted); }
-    /* Every column but the message is as narrow as its content, so the message gets the rest. */
-    table.log th:not(:last-child), table.log td:not(.message) { width: 1%; white-space: nowrap; }
-    table.log td.message { overflow-wrap: anywhere; white-space: pre-wrap; }
-    /* A long class name such as Spring's inner classes would widen its column; the whole one is on hover. */
-    table.log td.logger span { display: block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
+    /* Every row is equally high, so the script knows which lines are in view from the scroll position alone. */
+    .log { --row: 28px; position: relative; border: 1px solid var(--border); border-radius: 8px; font-size: .9em; }
+    .log-head, .log-row { display: grid; grid-template-columns: 7.5em 4.5em minmax(0, 1fr); gap: 0 .8rem; padding: 0 .7rem; align-items: center; }
+    .log.with-environment .log-head, .log.with-environment .log-row { grid-template-columns: 7.5em 4.5em 12em minmax(0, 1fr); }
+    .log-head { padding-block: .45rem; border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 600; }
+    .log-viewport { height: max(16rem, calc(100vh - 16rem)); overflow-y: auto; }
+    .log-rows { position: relative; }
+    .log-row { position: absolute; left: 0; right: 0; height: var(--row); white-space: nowrap; cursor: pointer; }
+    .log-row > span { overflow: hidden; text-overflow: ellipsis; }
+    /* Every other row a shade darker, so the eye keeps to one line; a warning or an error shows in its colour instead. */
+    .log-row.stripe { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+    .log-row.warn { background: color-mix(in srgb, var(--wait-bg) 70%, transparent); }
+    .log-row.error { background: color-mix(in srgb, var(--down-bg) 75%, transparent); }
+    .log-row:hover { background: var(--hover); }
+    .log-row.selected { background: var(--surface); }
+    .log-row .time { font-variant-numeric: tabular-nums; }
+    .log-row .time, .log-row .environment, .log-row .more { color: var(--muted); }
+    .log-row .level:not(.warn):not(.error) { padding: 0; background: none; }
+    .log-row .more { margin-left: .6rem; font-size: .85em; }
+    .log.raw .log-head { display: none; }
+    .log.raw .log-row { display: block; padding: 0 .7rem; line-height: var(--row); font: 12px/var(--row) ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .log.raw .log-row > span { display: block; }
+    .log-new { position: absolute; z-index: 1; top: 2.8rem; left: 50%; transform: translateX(-50%); padding: .2rem .8rem; border-radius: 999px; }
+    .log.oldest-first .log-new { top: auto; bottom: .6rem; }
+    .log-peek { position: fixed; z-index: 2; max-width: min(56rem, calc(100vw - 2rem)); max-height: 50vh; overflow: hidden; padding: .55rem .8rem;
+      border: 1px solid var(--control-border); border-radius: 8px; background: var(--page); box-shadow: 0 6px 20px rgb(0 0 0 / .18);
+      font-size: .85em; pointer-events: none; }
+    .log-peek dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .8rem; margin: 0; }
+    .log-peek dt { color: var(--muted); }
+    .log-peek dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .log-peek dd.message { max-height: 30vh; overflow: hidden; }
+    /* The parts of a message: a tool call, its result, a state, a write, and the tokens marked in any other line. */
+    .lm-code { font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .lm-tool { font-weight: 600; }
+    .lm-box { padding: 0 .35rem; border: 1px solid var(--border); border-radius: 4px; background: var(--control); color: var(--muted); }
+    .log-peek .lm-box { display: block; width: fit-content; max-width: 100%; margin-top: .2rem; padding: .2rem .5rem; }
+    .lm-in, .lm-keyword, .lm-path { color: var(--link); }
+    .lm-number { color: var(--wait); }
+    .lm-punct { color: color-mix(in srgb, var(--muted) 60%, var(--page)); }
+    .lm-ok, .lm-string { color: var(--up); }
+    .lm-bad, .lm-error { color: var(--down); }
+    .lm-slow { color: var(--wait); }
+    .lm-muted { color: var(--muted); }
+    .log-row .badge { padding-block: 0; }
+    .log-peek .hint { margin: .4rem 0 0; color: var(--muted); }
     label.switch { display: inline-flex; align-items: center; gap: .35rem; color: var(--muted); cursor: pointer; }
-    pre.log-raw { margin: 0; padding: .6rem .8rem; border-radius: 8px; background: var(--surface);
+    pre.log-detail { margin: .6rem 0 0; padding: .6rem .8rem; max-height: 40vh; overflow: auto; border-radius: 8px; background: var(--surface);
       font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-    body.raw-log table.log, body:not(.raw-log) pre.log-raw { display: none; }
     .level { font-size: .8em; padding: 0 .45rem; border-radius: 4px; background: var(--surface); color: var(--muted); }
     .level.warn { background: var(--wait-bg); color: var(--wait); }
     .level.error { background: var(--down-bg); color: var(--down); }
-    details.trace summary { cursor: pointer; }
-    details.trace pre { margin: .4rem 0 0; font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
     .tabs { display: flex; gap: .2rem; margin: 1.5rem 0 0; border-bottom: 1px solid var(--border); }
     .tabs [role=tab] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
       padding: .4rem .8rem; margin-bottom: -1px; font-weight: 600; color: var(--muted); }
@@ -319,17 +385,12 @@ internal const val STATUS_PAGE_STYLE = """
 internal const val RELATIVE_TIME_SCRIPT = """
     const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
     const narrow = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
-    const dateAndTime = new Intl.DateTimeFormat(undefined, {
-      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
     function showTimes(root) {
       for (const element of root.querySelectorAll('time.exact[datetime]')) {
         element.textContent = new Date(element.dateTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
       }
-      for (const element of root.querySelectorAll('time.moment[datetime]')) {
-        element.textContent = dateAndTime.format(new Date(element.dateTime));
-      }
-      for (const element of root.querySelectorAll('time[datetime]:not(.exact):not(.moment)')) {
+      for (const element of root.querySelectorAll('time[datetime]:not(.exact)')) {
         const moment = new Date(element.dateTime);
         const seconds = Math.round((moment.getTime() - Date.now()) / 1000);
         const [unit, size] = units.find(([, length]) => Math.abs(seconds) >= length) ?? units[units.length - 1];
@@ -341,14 +402,42 @@ internal const val RELATIVE_TIME_SCRIPT = """
 """
 
 /**
+ * A copy button says for a moment what it did: a tick and what was copied, or that the browser refused.
+ * The clipboard is there only on a secure origin, so the pages show the buttons only where it is.
+ */
+internal const val COPY_SCRIPT = """
+    async function copyConfirmed(button, text, done) {
+      const label = button.querySelector('.label');
+      button.dataset.idleTitle ??= button.title;
+      if (label) button.dataset.idleLabel ??= label.textContent;
+      clearTimeout(button.confirmation);
+      let shown = done;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.classList.replace('failed', 'copied') || button.classList.add('copied');
+      } catch {
+        shown = 'Copy failed';
+        button.classList.replace('copied', 'failed') || button.classList.add('failed');
+      }
+      button.title = shown;
+      if (label) label.textContent = shown;
+      button.confirmation = setTimeout(() => {
+        button.classList.remove('copied', 'failed');
+        button.title = button.dataset.idleTitle;
+        if (label) label.textContent = button.dataset.idleLabel;
+      }, 1500);
+    }
+"""
+
+/**
  * Fetches the page again and swaps in only its parts marked data-live, so a filter, a sort or a folded
  * section the reader set stays as it is. The interval is the one the server asks for in data-reload-seconds.
  * After a restart of the hub the page loads again whole; a page whose environment is gone goes to the overview.
  * While the hub does not answer, the page says since when and dims what it shows, as it may be out of date.
- * A page that asks for only what is new gives the address to fetch, and for each part it merges itself, how.
+ * A page can give the address to fetch, so it is not sent what it gets another way.
  */
 internal const val LIVE_UPDATE_SCRIPT = """
-    function keepUpdated(afterUpdate, address = () => location.href, merge = {}) {
+    function keepUpdated(afterUpdate, address = () => location.href) {
       const offline = document.getElementById('offline');
       let lastAnswer = new Date();
       const seconds = () => Number(document.querySelector('[data-reload-seconds]').dataset.reloadSeconds);
@@ -369,10 +458,6 @@ internal const val LIVE_UPDATE_SCRIPT = """
           for (const part of document.querySelectorAll('[data-live]')) {
             const replacement = fresh.getElementById(part.id);
             if (!replacement) continue;
-            if (merge[part.id]) {
-              merge[part.id](part, replacement);
-              continue;
-            }
             if (part.matches('details[open]')) replacement.open = true;
             part.replaceWith(replacement);
           }
@@ -408,65 +493,75 @@ internal fun escape(value: String) = value
     .replace(">", "&gt;")
     .replace("\"", "&quot;")
 
-/** Every line of the log, newest first, each naming its environment when it has one. */
-internal fun wholeLog(entries: List<LogEntry>, lines: Int) =
-    logTable(entries, lines, withEnvironment = true, "Nothing has been logged since the hub started.")
+/** The whole log, each line naming its environment when it has one; [kept] lines are kept now. */
+internal fun wholeLog(lines: Int, kept: Int) =
+    logView(environment = null, lines, kept, "Nothing has been logged since the hub started.")
 
-/** The lines of one environment, newest first; the page already says which environment it is. */
-internal fun environmentLog(entries: List<LogEntry>, lines: Int) =
-    logTable(entries, lines, withEnvironment = false, "Nothing has been logged for this environment since the hub started.")
+/** The lines of [environment]; the page already says which environment it is. */
+internal fun environmentLog(environment: String, lines: Int, kept: Int) =
+    logView(environment, lines, kept, "Nothing has been logged for this environment since the hub started.")
 
 /**
- * An update of the page brings only the lines after the newest one shown; the script adds them to #log-rows
- * and keeps at most [lines], as many as the hub does.
+ * The place for the log, which the script fills from the stream in data-stream: it starts with every line
+ * the hub keeps, then brings each new one, and the script keeps as many as data-lines says, as the hub does.
+ * Only the rows in view are drawn, so tens of thousands of lines cost the browser no more than a screenful.
+ * A line pointed at shows whole in a window over the list, with its class and its full time; a click keeps it
+ * below the list, its stack trace included.
  */
-private fun logTable(entries: List<LogEntry>, lines: Int, withEnvironment: Boolean, emptyText: String) = """
-    <p class="note" id="log-empty"${if (entries.isEmpty()) "" else " hidden"}>$emptyText</p>
-    <table class="log" id="log-table"${if (entries.isEmpty()) " hidden" else ""}>
-      <thead><tr>$LOG_TIME_HEADER<th>Level</th>${if (withEnvironment) "<th>Environment</th>" else ""}<th>Class</th><th>Message</th></tr></thead>
-      <tbody id="log-rows" data-live data-lines="$lines">${logRows(entries, withEnvironment)}</tbody>
-    </table>
-""".trimIndent()
-
-/** With [after], only the lines logged after the one with that sequence, as a page asks for on every update. */
-internal fun List<LogEntry>.after(after: Long?): List<LogEntry> = if (after == null) this else takeWhile { it.sequence > after }
-
-/** Newest first as the server sends it; a click turns the order, which the script keeps across updates. */
-private val LOG_TIME_HEADER = """<th aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time """ +
-    """<span class="order descending">$ARROW_DOWN_ICON</span><span class="order ascending">$ARROW_UP_ICON</span></button></th>"""
-
-/** Each row carries its sequence, so the page can ask for the lines after the newest one it has. */
-private fun logRows(entries: List<LogEntry>, withEnvironment: Boolean) = entries.joinToString("\n") { entry ->
-    val level = entry.level.lowercase()
-    val environmentCell = if (withEnvironment) """<td class="environment">${entry.environment?.let(::escape) ?: ""}</td>""" else ""
-    """<tr class="entry" data-sequence="${entry.sequence}" data-level="${escape(entry.level)}" data-environment="${escape(entry.environment ?: "")}">""" +
-        """<td class="time"><time class="moment" datetime="${entry.time}">${entry.time}</time></td>""" +
-        """<td><span class="level $level">${escape(entry.level)}</span></td>$environmentCell""" +
-        """<td class="logger"><span title="${escape(entry.logger)}">${escape(entry.logger)}</span></td><td class="message">${logMessage(entry)}</td></tr>"""
+private fun logView(environment: String?, lines: Int, kept: Int, emptyText: String): String {
+    val withEnvironment = environment == null
+    return """
+        <p class="note" id="log-empty"${if (kept == 0) "" else " hidden"}>$emptyText</p>
+        <div class="log${if (withEnvironment) " with-environment" else ""}" id="log" data-lines="$lines" data-stream="${escape(logStreamPath(environment))}"${if (kept == 0) " hidden" else ""}>
+          <div class="log-head"><span aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time <span class="order descending">$ARROW_DOWN_ICON</span><span class="order ascending">$ARROW_UP_ICON</span></button></span><span>Level</span>${if (withEnvironment) "<span>Environment</span>" else ""}<span>Message</span></div>
+          <button type="button" class="log-new" id="log-new" hidden></button>
+          <div class="log-viewport" id="log-viewport" tabindex="0"><div class="log-rows" id="log-rows"></div></div>
+        </div>
+        <div class="log-peek" id="log-peek" hidden></div>
+        <pre class="log-detail" id="log-detail" hidden></pre>
+    """.trimIndent()
 }
 
-/** The switch between the table and the lines as the console writes them, and the place for those lines. */
+/** The switch between the columns and the lines as the console writes them. */
 internal const val LOG_RAW_SWITCH = """<label class="switch"><input type="checkbox" id="log-raw-switch"> Raw</label>"""
-internal const val LOG_RAW_VIEW = """<pre class="log-raw" id="log-raw"></pre>"""
 
-/** A stack trace stays folded under the message; its id lets the page keep it open across updates. */
-private fun logMessage(entry: LogEntry): String =
-    entry.stackTrace?.let { trace ->
-        """<details class="trace" id="trace-${entry.sequence}"><summary>${escape(entry.message)}</summary><pre>${escape(trace)}</pre></details>"""
-    } ?: escape(entry.message)
+/** Copies the lines the filters leave, as the console writes them; the clipboard is there only on a secure origin. */
+internal val LOG_COPY_BUTTON = """<button type="button" id="log-copy" hidden>$COPY_ICONS<span class="label">Copy</span></button>"""
 
 /**
- * Filters the lines of the log by text, and on the whole log by the levels and environments ticked, again
- * after every update. A stack trace the reader opened stays open, although the update replaces its element. The raw
- * view writes the lines the filters leave as the console does, each stack trace whole, ready to copy;
- * the browser remembers whether it is on.
+ * Keeps the lines of the log in memory and draws only the rows in view, in a list as high as all of them.
+ * Filters by text, and on the whole log by the levels and environments ticked; the order by time and the
+ * raw view as the console writes it are remembered by the browser. Every text of a line goes in as text,
+ * never as markup.
  */
 internal const val LOG_SCRIPT = """
+    const log = document.getElementById('log');
+    const viewport = document.getElementById('log-viewport');
+    const rowsBox = document.getElementById('log-rows');
+    const detail = document.getElementById('log-detail');
     const logText = document.getElementById('log-filter');
     const logLevel = document.getElementById('log-level');
     const logEnvironment = document.getElementById('log-environment');
     const rawSwitch = document.getElementById('log-raw-switch');
-    const rawView = document.getElementById('log-raw');
+    const copyButton = document.getElementById('log-copy');
+    const peek = document.getElementById('log-peek');
+    const newButton = document.getElementById('log-new');
+    const withEnvironment = log.classList.contains('with-environment');
+    const rowHeight = parseFloat(getComputedStyle(log).getPropertyValue('--row'));
+    const overscan = 10;
+    const timeOfDay = new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23' });
+    const fullTime = new Intl.DateTimeFormat(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23' });
+    let entries = [];
+    let view = [];
+    // How many lines left the start of the view since it was filtered, so a line keeps its stripe as others come and go.
+    let dropped = 0;
+    let selected = null;
+    let filters;
+    let oldestFirst = localStorage.getItem('mcp-hub.log-oldest-first') === 'true';
+    rawSwitch.checked = localStorage.getItem('mcp-hub.log-raw') === 'true';
+
     function ticked(multiselect) {
       if (!multiselect) return [];
       const values = [...multiselect.querySelectorAll('input:checked')].map(box => box.value);
@@ -478,82 +573,331 @@ internal const val LOG_SCRIPT = """
         if (!multiselect.contains(event.target)) multiselect.open = false;
       }
     });
-    let oldestFirst = localStorage.getItem('mcp-hub.log-oldest-first') === 'true';
-    document.addEventListener('click', event => {
-      if (!event.target.closest('button.log-sort')) return;
+    function consoleLine(entry) {
+      return entry.time + ' ' + entry.level.padStart(5) + (entry.environment ? ' [' + entry.environment + ']' : '') + ' '
+        + entry.logger + ' : ' + entry.message;
+    }
+    function wholeLine(entry) {
+      return consoleLine(entry) + (entry.stackTrace ? '\n' + entry.stackTrace : '');
+    }
+    function readFilters() {
+      filters = { text: logText.value.trim().toLowerCase(), levels: ticked(logLevel), environments: ticked(logEnvironment) };
+    }
+    function passes(entry) {
+      return (filters.text === '' || entry.search.includes(filters.text))
+        && (filters.levels.length === 0 || filters.levels.includes(entry.level))
+        && (filters.environments.length === 0 || filters.environments.includes(entry.environment ?? ''));
+    }
+
+    // The view keeps the lines oldest first; the order only decides which of them a row in view shows.
+    const viewIndex = index => oldestFirst ? index : view.length - 1 - index;
+    const entryAt = index => view[viewIndex(index)];
+    function cell(className, text) {
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = text;
+      return span;
+    }
+    // Marks every match of the pattern in a span of the class it names; the rest stays plain text.
+    function marked(text, pattern, classOf) {
+      const parts = document.createDocumentFragment();
+      let at = 0;
+      for (const match of text.matchAll(pattern)) {
+        parts.append(text.slice(at, match.index), cell(classOf(match), match[0]));
+        at = match.index + match[0].length;
+      }
+      parts.append(text.slice(at));
+      return parts;
+    }
+    // SQL with its keywords, quoted text, numbers and punctuation marked; names of tables and columns stay muted.
+    const sqlTokens = /('(?:[^']|'')*')|("[^"]*")|(\b\d+(?:\.\d+)?\b)|(\b(?:select|from|where|and|or|not|in|is|null|join|left|right|full|inner|outer|cross|on|using|group|order|by|having|limit|offset|fetch|first|next|top|rows|only|insert|into|values|update|set|delete|merge|with|as|union|intersect|except|all|distinct|case|when|then|else|end|exists|between|like|ilike|asc|desc|returning|over|partition)\b)|([,;()*=<>!+|-]+)/gi;
+    const sqlClasses = ['lm-string', 'lm-string', 'lm-number', 'lm-keyword', 'lm-punct'];
+    const sql = text => marked(text, sqlTokens, match => sqlClasses[match.slice(1).findIndex(group => group !== undefined)]);
+    // In the window a statement breaks before each clause, its conditions indented below; its text stays as it was.
+    const clauses = /\s+((?:(?:left|right|full|inner|cross)\s+)?(?:outer\s+)?join|from|where|group\s+by|order\s+by|having|limit|offset|fetch|union(?:\s+all)?|values|set|returning)\b/gi;
+    const laidOut = text => text.replace(/\s+/g, ' ').trim().replace(clauses, '\n$1').replace(/\s+(and|or)\b/gi, '\n  $1');
+    // Quoted text, error codes, addresses and paths, and numbers with a unit, in any line.
+    const tokens = /("[^"\n]*"|(?<!\w)'[^'\n]*'(?!\w))|(\b[A-Z]{2,5}-\d{3,5}\b|\bERROR:)|(https?:\/\/[^\s,)]+|(?<![\w.])\/[\w.\/{}-]+)|(\b\d+(?:\.\d+)? ?(?:ms|s|KB|MB|GB|bytes?|rows?|row\(s\)|characters|items?|item\(s\))\b)/g;
+    const tokenClasses = ['lm-string', 'lm-error', 'lm-path', 'lm-number'];
+    const tokenized = text => marked(text, tokens, match => tokenClasses[match.slice(1).findIndex(group => group !== undefined)]);
+    const stateBadges = { UP: ['up', 'Reachable'], DOWN: ['down', 'Unreachable'], WAITS: ['connecting', 'Waits'], CONNECTING: ['connecting', 'Connecting'] };
+    function duration(milliseconds) {
+      const value = Number(milliseconds);
+      return cell(value >= 10000 ? 'lm-bad' : value >= 1000 ? 'lm-slow' : '',
+        value < 1000 ? value + ' ms' : (value / 1000).toFixed(1) + ' s');
+    }
+    // A tool call, a state of an environment or a write shows in parts from the fields it was logged with;
+    // any other line shows its text with the tokens marked. In a row everything stays on one line.
+    function callArguments(json) {
+      try {
+        return JSON.parse(json);
+      } catch {
+        return { arguments: json };
+      }
+    }
+    function messageParts(entry, whole) {
+      const fields = entry.fields ?? {};
+      const oneLine = text => whole ? text : text.replace(/\s+/g, ' ');
+      const parts = document.createDocumentFragment();
+      const code = (text, formatted) => {
+        const span = cell('lm-code', '');
+        span.append(formatted ? formatted(oneLine(text)) : oneLine(text));
+        return span;
+      };
+      // SQL and the answer of a failed call stand apart from the rest of the line.
+      const boxed = (text, formatted) => {
+        const span = code(text, formatted);
+        span.classList.add('lm-box');
+        return span;
+      };
+      const statement = text => whole ? boxed(laidOut(text), sql) : boxed(text, sql);
+      switch (fields.kind) {
+        case 'call':
+          parts.append(cell('pill', '#' + fields.call), ' ', cell('lm-in', '→'), ' ', cell('lm-tool', fields.tool));
+          for (const [name, value] of Object.entries(callArguments(fields.arguments))) {
+            parts.append(' ', cell('lm-muted', name + '='), name === 'sql' ? statement(value) : code(value));
+          }
+          return parts;
+        case 'result':
+          parts.append(cell('pill', '#' + fields.call), ' ', cell('lm-ok', '← ' + fields.tool + ' ok'), ' in ',
+            duration(fields.milliseconds), cell('lm-muted', ' · ' + fields.result));
+          return parts;
+        case 'failure':
+          // A failed query names its environment again, which the line shows already.
+          parts.append(cell('pill', '#' + fields.call), ' ', cell('lm-bad', '✗ ' + fields.tool + ' failed'), ' in ',
+            duration(fields.milliseconds), ': ', boxed(fields.error.replace('Query on ' + entry.environment + ' failed: ', ''), tokenized));
+          return parts;
+        case 'state': {
+          const [state, label] = stateBadges[fields.state] ?? ['connecting', fields.state];
+          parts.append(cell('badge ' + state, label));
+          if (fields.detail) parts.append(' ', code(fields.detail, tokenized));
+          return parts;
+        }
+        case 'write':
+          parts.append(cell('pill write', 'WRITE'), ' ');
+          if (fields.method) parts.append(cell('pill', fields.method), ' ', code(fields.endpoint));
+          else if (fields.sql) parts.append(cell('lm-muted', fields.rows + (fields.rows === '1' ? ' row · ' : ' rows · ')), statement(fields.sql));
+          else parts.append(tokenized(entry.message));
+          return parts;
+        default:
+          parts.append(tokenized(whole ? entry.message : entry.message.split('\n', 1)[0]));
+          return parts;
+      }
+    }
+    function rowFor(entry, index) {
+      const row = document.createElement('div');
+      row.className = 'log-row' + ((viewIndex(index) + dropped) % 2 === 1 ? ' stripe' : '')
+        + (entry.level === 'WARN' || entry.level === 'ERROR' ? ' ' + entry.level.toLowerCase() : '')
+        + (entry === selected ? ' selected' : '');
+      row.style.top = index * rowHeight + 'px';
+      row.dataset.index = index;
+      if (rawSwitch.checked) {
+        row.append(cell('raw', consoleLine(entry).split('\n', 1)[0]));
+        return row;
+      }
+      row.append(cell('time', timeOfDay.format(new Date(entry.time))));
+      const level = document.createElement('span');
+      level.append(cell('level ' + entry.level.toLowerCase(), entry.level));
+      row.append(level);
+      if (withEnvironment) row.append(cell('environment', entry.environment ?? ''));
+      const message = cell('message', '');
+      message.append(messageParts(entry, false));
+      if (entry.stackTrace) message.append(cell('more', 'stack trace'));
+      else if (entry.message.includes('\n')) message.append(cell('more', 'more lines'));
+      row.append(message);
+      return row;
+    }
+    let drawing = false;
+    function draw() {
+      drawing = false;
+      rowsBox.style.height = view.length * rowHeight + 'px';
+      const first = Math.max(0, Math.floor(viewport.scrollTop / rowHeight) - overscan);
+      const last = Math.min(view.length, Math.ceil((viewport.scrollTop + viewport.clientHeight) / rowHeight) + overscan);
+      const rows = document.createDocumentFragment();
+      for (let index = first; index < last; index++) rows.append(rowFor(entryAt(index), index));
+      rowsBox.replaceChildren(rows);
+    }
+    function redraw() {
+      if (drawing) return;
+      drawing = true;
+      requestAnimationFrame(draw);
+    }
+    // The newest line in view: at the top newest first, at the bottom oldest first.
+    function atNewest() {
+      return oldestFirst
+        ? viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - rowHeight
+        : viewport.scrollTop < rowHeight;
+    }
+    let unseen = 0;
+    function countUnseen(added) {
+      unseen = atNewest() ? 0 : unseen + added;
+      newButton.hidden = unseen === 0;
+      newButton.textContent = (oldestFirst ? '↓ ' : '↑ ') + unseen + (unseen === 1 ? ' new line' : ' new lines');
+    }
+    newButton.addEventListener('click', () => {
+      showNewest();
+      countUnseen(0);
+    });
+    viewport.addEventListener('scroll', () => {
+      hidePeek();
+      if (unseen > 0) countUnseen(0);
+      redraw();
+    });
+    // Also draws the rows once a hidden tab with the log is shown.
+    new ResizeObserver(redraw).observe(viewport);
+
+    function detailRow(list, term, text, className) {
+      const name = document.createElement('dt');
+      name.textContent = term;
+      list.append(name);
+      const value = document.createElement('dd');
+      if (className) value.className = className;
+      value.append(text);
+      list.append(value);
+    }
+    let peeking = null;
+    function hidePeek() {
+      clearTimeout(peeking);
+      peek.hidden = true;
+    }
+    // A window with the whole line under the row pointed at, or over it when the row is low on the screen.
+    function showPeek(row) {
+      const entry = entryAt(Number(row.dataset.index));
+      const list = document.createElement('dl');
+      detailRow(list, 'Time', fullTime.format(new Date(entry.time)));
+      detailRow(list, 'Level', entry.level);
+      if (entry.environment) detailRow(list, 'Environment', entry.environment);
+      detailRow(list, 'Class', entry.logger);
+      detailRow(list, 'Message', messageParts(entry, true), 'message');
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = entry.stackTrace ? 'Click to show it with its stack trace below the list.' : 'Click to keep it below the list.';
+      peek.replaceChildren(list, hint);
+      peek.hidden = false;
+      const place = row.getBoundingClientRect();
+      const message = row.querySelector('.message') ?? row;
+      peek.style.left = Math.max(8, Math.min(message.getBoundingClientRect().left, innerWidth - peek.offsetWidth - 8)) + 'px';
+      const below = place.bottom + 4;
+      peek.style.top = (below + peek.offsetHeight <= innerHeight - 8 ? below : Math.max(8, place.top - 4 - peek.offsetHeight)) + 'px';
+    }
+    rowsBox.addEventListener('mouseover', event => {
+      const row = event.target.closest('.log-row');
+      if (!row) return;
+      clearTimeout(peeking);
+      peeking = setTimeout(() => showPeek(row), 150);
+    });
+    rowsBox.addEventListener('mouseleave', hidePeek);
+
+    function showOrder() {
+      log.classList.toggle('oldest-first', oldestFirst);
+      log.querySelector('[aria-sort]').setAttribute('aria-sort', oldestFirst ? 'ascending' : 'descending');
+      log.querySelector('button.log-sort').title = oldestFirst ? 'Oldest first' : 'Newest first';
+    }
+    function showNewest() {
+      rowsBox.style.height = view.length * rowHeight + 'px';
+      viewport.scrollTop = oldestFirst ? viewport.scrollHeight : 0;
+    }
+    function refilter() {
+      readFilters();
+      view = entries.filter(passes);
+      dropped = 0;
+      showNewest();
+      countUnseen(0);
+      redraw();
+    }
+    for (const control of [logText, logLevel, logEnvironment]) control?.addEventListener('input', refilter);
+    log.querySelector('button.log-sort').addEventListener('click', () => {
       oldestFirst = !oldestFirst;
       localStorage.setItem('mcp-hub.log-oldest-first', oldestFirst);
-      arrangeLog();
+      showOrder();
+      showNewest();
+      countUnseen(0);
+      redraw();
     });
-    function orderLog() {
-      for (const table of document.querySelectorAll('table.log')) {
-        table.querySelector('th[aria-sort]').setAttribute('aria-sort', oldestFirst ? 'ascending' : 'descending');
-        table.querySelector('button.log-sort').title = oldestFirst ? 'Oldest first' : 'Newest first';
-        const body = table.tBodies[0];
-        const rows = [...body.rows];
-        const ordered = [...rows].sort((a, b) => (a.dataset.sequence - b.dataset.sequence) * (oldestFirst ? 1 : -1));
-        if (ordered.some((row, index) => row !== rows[index])) body.append(...ordered);
-      }
+    function showRaw() {
+      log.classList.toggle('raw', rawSwitch.checked);
+      redraw();
     }
-    rawSwitch.checked = localStorage.getItem('mcp-hub.log-raw') === 'true';
     rawSwitch.addEventListener('change', () => {
       localStorage.setItem('mcp-hub.log-raw', rawSwitch.checked);
-      arrangeLog();
+      showRaw();
     });
-    function rawLine(row) {
-      const message = row.querySelector('td.message');
-      const trace = message.querySelector('pre')?.textContent;
-      const environment = row.dataset.environment ? ' [' + row.dataset.environment + ']' : '';
-      return row.querySelector('time').dateTime + ' ' + row.dataset.level.padStart(5) + environment + ' '
-        + row.querySelector('td.logger').textContent + ' : '
-        + (message.querySelector('summary') ?? message).textContent + (trace ? '\n' + trace : '');
+    rowsBox.addEventListener('click', event => {
+      const row = event.target.closest('.log-row');
+      if (!row) return;
+      const entry = entryAt(Number(row.dataset.index));
+      selected = entry === selected ? null : entry;
+      detail.hidden = selected === null;
+      detail.textContent = selected ? wholeLine(selected) : '';
+      redraw();
+      // The detail is below a list nearly as high as the window, so the page goes to it and marks it.
+      if (selected) {
+        detail.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+        detail.classList.remove('flash');
+        void detail.offsetWidth;
+        detail.classList.add('flash');
+      }
+    });
+    if (navigator.clipboard) {
+      copyButton.hidden = false;
+      copyButton.addEventListener('click', () => {
+        const lines = oldestFirst ? view : [...view].reverse();
+        copyConfirmed(copyButton, lines.map(wholeLine).join('\n'), 'Copied ' + lines.length + (lines.length === 1 ? ' line' : ' lines'));
+      });
     }
-    const openTraces = new Set();
-    document.addEventListener('toggle', event => {
-      if (!event.target.matches('details.trace')) return;
-      if (event.target.open) openTraces.add(event.target.id); else openTraces.delete(event.target.id);
-    }, true);
-    function arrangeLog() {
-      orderLog();
-      const text = logText.value.trim().toLowerCase();
-      const levels = ticked(logLevel);
-      const environments = ticked(logEnvironment);
-      for (const row of document.querySelectorAll('tr.entry')) {
-        row.hidden = (text !== '' && !row.textContent.toLowerCase().includes(text))
-          || (levels.length > 0 && !levels.includes(row.dataset.level))
-          || (environments.length > 0 && !environments.includes(row.dataset.environment));
-      }
-      for (const id of openTraces) {
-        const trace = document.getElementById(id);
-        if (trace) trace.open = true;
-      }
-      document.body.classList.toggle('raw-log', rawSwitch.checked);
-      if (rawSwitch.checked) {
-        const lines = [...document.querySelectorAll('tr.entry')].filter(row => !row.hidden).map(rawLine).join('\n');
-        if (rawView.textContent !== lines) rawView.textContent = lines;
-      }
-    }
-    for (const control of [logText, logLevel, logEnvironment]) control?.addEventListener('input', arrangeLog);
-    arrangeLog();
+    readFilters();
+    showOrder();
+    showRaw();
 
-    // Asks only for the lines after the newest one shown, as the whole log would be megabytes every few
-    // seconds, and drops the oldest ones the hub dropped too; arrangeLog then puts the new ones in order.
+    // The stream starts with every line the hub keeps and then brings each new one; the lines are taken
+    // in batches, at most ten times a second. Rows the reader scrolled to stay where they are, and a reader
+    // at the newest line goes on seeing the newest. The oldest lines go once there are more than the hub keeps.
+    // The page's own updates bring the rest of the page.
     function keepLogUpdated() {
-      const newestFirst = rows => [...rows.children].sort((a, b) => b.dataset.sequence - a.dataset.sequence);
-      keepUpdated(arrangeLog, () => {
-        const address = new URL(location.href);
-        address.searchParams.set('after', newestFirst(document.getElementById('log-rows'))[0]?.dataset.sequence ?? '0');
-        return address;
-      }, {
-        'log-rows': (rows, fresh) => {
-          rows.prepend(...fresh.children);
-          for (const row of newestFirst(rows).slice(Number(rows.dataset.lines))) row.remove();
-          const count = rows.children.length;
-          document.getElementById('log-table').hidden = count === 0;
-          document.getElementById('log-empty').hidden = count > 0;
-          const counter = document.getElementById('log-count');
-          if (counter) counter.textContent = count + (count === 1 ? ' line' : ' lines');
-        },
+      keepUpdated(() => {});
+      const limit = Number(log.dataset.lines);
+      const empty = document.getElementById('log-empty');
+      const counter = document.getElementById('log-count');
+      let arrived = [];
+      let waiting = null;
+      let lastSequence = 0;
+      function take() {
+        waiting = null;
+        const followed = atNewest();
+        let added = 0;
+        for (const entry of arrived) {
+          if (entry.sequence <= lastSequence) continue;
+          lastSequence = entry.sequence;
+          entry.search = wholeLine(entry).toLowerCase();
+          entries.push(entry);
+          if (passes(entry)) {
+            view.push(entry);
+            added++;
+          }
+        }
+        arrived = [];
+        let removed = 0;
+        if (entries.length > limit) {
+          entries = entries.slice(entries.length - limit);
+          while (removed < view.length && view[removed].sequence < entries[0].sequence) removed++;
+          view = view.slice(removed);
+          dropped += removed;
+        }
+        log.hidden = entries.length === 0;
+        empty.hidden = entries.length > 0;
+        if (counter) counter.textContent = entries.length + (entries.length === 1 ? ' line' : ' lines');
+        rowsBox.style.height = view.length * rowHeight + 'px';
+        if (followed) {
+          showNewest();
+          if (added > 0) hidePeek();
+        } else if (oldestFirst) viewport.scrollTop -= removed * rowHeight;
+        else viewport.scrollTop += added * rowHeight;
+        countUnseen(followed ? 0 : added);
+        redraw();
+      }
+      new EventSource(new URL(log.dataset.stream, location.href)).addEventListener('lines', event => {
+        for (const entry of JSON.parse(event.data)) arrived.push(entry);
+        waiting ??= setTimeout(take, 100);
       });
     }
 """

@@ -132,6 +132,12 @@ class ConnectionProbeTest {
 
         assertThat(lines.list.map { it.mdcPropertyMap[ENVIRONMENT_MDC_KEY] to it.formattedMessage })
             .containsExactlyInAnyOrder("FIRST_DB" to "Reachable", "SECOND_DB" to "Unreachable: Connection refused")
+        // The status pages show the state as a badge from these.
+        assertThat(lines.list.map { event -> event.keyValuePairs.associate { it.key to it.value } })
+            .containsExactlyInAnyOrder(
+                mapOf("kind" to "state", "state" to "UP"),
+                mapOf("kind" to "state", "state" to "DOWN", "detail" to "Connection refused"),
+            )
     }
 
     private class StubTarget(override val name: String, private val check: () -> Unit) : ProbeTarget {

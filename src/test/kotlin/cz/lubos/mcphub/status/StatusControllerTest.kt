@@ -262,7 +262,7 @@ class StatusControllerTest {
 
         assertThat(page)
             .contains("""<summary class="chip">v0.5.0 """)
-            .contains("""<dt>Version</dt><dd><a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.0">v0.5.0</a></dd>""")
+            .contains("""<dt>Version</dt><dd><a class="external" href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.0" target="_blank" rel="noopener noreferrer" title="Opens in a new tab">v0.5.0$EXTERNAL_LINK_ICON</a></dd>""")
             .contains("""<dt>Released</dt><dd><time class="exact" datetime="2026-10-21T08:00:00Z">""")
             .contains("<dt>Running since</dt><dd><time datetime=")
             .contains("<dt>Update check</dt><dd>off</dd>")
@@ -314,8 +314,8 @@ class StatusControllerTest {
         assertThat(page)
             .contains("""<summary class="chip new">""")
             .contains(" v0.5.1 available ")
-            .contains("""<dt>Newer release</dt><dd><a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1">v0.5.1</a></dd>""")
-            .contains("""<a href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1">Release notes</a>""")
+            .contains("""<dt>Newer release</dt><dd><a class="external" href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1" target="_blank" rel="noopener noreferrer" title="Opens in a new tab">v0.5.1$EXTERNAL_LINK_ICON</a></dd>""")
+            .contains("""<a class="external" href="https://github.com/lubos-svoboda/mcp-hub/releases/tag/v0.5.1" target="_blank" rel="noopener noreferrer" title="Opens in a new tab">Release notes$EXTERNAL_LINK_ICON</a>""")
             .contains("<dt>Update check</dt><dd>on, checked <time datetime=")
             .doesNotContain("""<div class="banner">""")
     }

@@ -5,7 +5,6 @@ import cz.lubos.mcphub.logging.RecentLog
 import cz.lubos.mcphub.target.ConnectionProbe
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /** The latest lines of the whole log, for a look at what the hub did without opening its console. */
@@ -17,13 +16,11 @@ class LogController(
     private val hubProperties: HubProperties,
 ) {
 
-    /** With [after], only the lines logged after the one with that sequence, as the page asks on every update. */
     @GetMapping(LOG_PATH, produces = [MediaType.TEXT_HTML_VALUE])
-    fun logPage(@RequestParam(required = false) after: Long? = null): String {
+    fun logPage(): String {
         val environments = environmentStatusReporter.report()
         val reloadSeconds = reloadSeconds(connectionProbe)
         val environmentNames = environments.map(EnvironmentView::name).sorted()
-        val entries = recentLog.all().after(after)
         return """
             <!doctype html>
             <html lang="en">
@@ -36,16 +33,16 @@ class LogController(
                 <h1>Log</h1>
                 $OFFLINE_NOTICE
               </header>
-              <p class="lead" id="log-lead" data-live data-reload-seconds="$reloadSeconds">The hub keeps the latest ${hubProperties.log.lines} lines since it started. Every line, older ones included, is in its console output, for a container in <code>docker logs</code>.</p>
+              <p class="lead" id="log-lead" data-live data-reload-seconds="$reloadSeconds">The hub keeps the latest ${hubProperties.log.lines} lines since it started; a click on one shows it whole. Every line, older ones included, is in its console output, for a container in <code>docker logs</code>.</p>
               <div class="toolbar">
                 ${multiselect("log-level", "Level", LEVELS)}
                 ${multiselect("log-environment", "Environment", environmentNames)}
                 $LOG_RAW_SWITCH
+                $LOG_COPY_BUTTON
                 <input type="search" id="log-filter" placeholder="Filter the log" aria-label="Filter the log">
               </div>
-              ${wholeLog(entries, hubProperties.log.lines)}
-              $LOG_RAW_VIEW
-              <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $LOG_SCRIPT keepLogUpdated();</script>
+              ${wholeLog(hubProperties.log.lines, recentLog.count(environment = null))}
+              <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $COPY_SCRIPT $LOG_SCRIPT keepLogUpdated();</script>
             </body>
             </html>
         """.trimIndent()

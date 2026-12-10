@@ -26,7 +26,7 @@ class LogControllerTest {
     )
     private val hubProperties = HubProperties(
         environments = mapOf("JIRA" to jira, "JIRA_ARCHIVE" to jira),
-        log = LogProperties(lines = 1_200),
+        log = LogProperties(lines = 2_500),
     )
     private val clock = MutableClock()
     private val accounts = EntraAccountRegistry(hubProperties, { FakeEntraTokenClient(clock) }, clock)
@@ -37,40 +37,33 @@ class LogControllerTest {
     private val controller = LogController(reporter, probe, recentLog, hubProperties)
     private val time = Instant.parse("2026-12-10T08:00:00Z")
 
+    /** The script fills the list from the stream, which starts with every line the hub keeps. */
     @Test
-    fun `the log page shows every line newest first, with its environment when it has one`() {
-        recentLog.add(time, "INFO", "McpHubApplication", null, "Tomcat started on port 8080", null)
+    fun `the log page is the place for the whole log, filled from its stream`() {
         recentLog.add(time, "WARN", "ConnectionProbe", "JIRA", "Unreachable: Connection refused", null)
 
         val page = controller.logPage()
 
         assertThat(page)
-            .contains("The hub keeps the latest 1200 lines since it started")
-            .contains("""<th aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time <span class="order descending"><svg""")
-            .contains("""<tbody id="log-rows" data-live data-lines="1200"><tr class="entry" data-sequence="2" data-level="WARN" data-environment="JIRA"><td class="time"><time class="moment" datetime="2026-12-10T08:00:00Z">""")
-            .contains("""<td><span class="level warn">WARN</span></td><td class="environment">JIRA</td><td class="logger"><span title="ConnectionProbe">ConnectionProbe</span></td><td class="message">Unreachable: Connection refused</td>""")
-            .contains("""<td class="environment"></td><td class="logger"><span title="McpHubApplication">McpHubApplication</span></td>""")
-            .contains("""<p class="note" id="log-empty" hidden>""", """<table class="log" id="log-table">""")
-        assertThat(page.indexOf("Unreachable: Connection refused")).isLessThan(page.indexOf("Tomcat started on port 8080"))
+            .contains("The hub keeps the latest 2500 lines since it started")
+            .contains("""<p class="note" id="log-empty" hidden>""")
+            .contains("""<div class="log with-environment" id="log" data-lines="2500" data-stream="/status/log/stream?run=$RUN_ID">""")
+            .contains("""<span aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time """)
+            .contains("<span>Environment</span><span>Message</span>")
+            .contains("""<button type="button" class="log-new" id="log-new" hidden></button>""")
+            .contains("""<div class="log-peek" id="log-peek" hidden></div>""")
+            .contains("""<div class="log-viewport" id="log-viewport" tabindex="0"><div class="log-rows" id="log-rows"></div></div>""")
+            .contains("keepLogUpdated();")
+            .doesNotContain("Unreachable: Connection refused")
     }
 
-    /** The page asks so on every update, instead of fetching thousands of lines it already shows. */
     @Test
-    fun `asked for the lines after one, the page brings only the newer ones`() {
-        listOf("one", "two", "three").forEach { recentLog.add(time, "INFO", "ToolCallAspect", "JIRA", "line $it", null) }
-
-        val page = controller.logPage(after = 1)
-
-        assertThat(page).contains("line three", "line two").doesNotContain("line one")
-        assertThat(controller.logPage(after = 3)).contains("""<tbody id="log-rows" data-live data-lines="1200"></tbody>""")
-    }
-
-    /** The script fills the raw view from the rows; the page only has to offer the switch and the place. */
-    @Test
-    fun `the log can be switched to the lines as the console writes them`() {
+    fun `the log can be switched to the lines as the console writes them, and copied`() {
         assertThat(controller.logPage())
             .contains("""<label class="switch"><input type="checkbox" id="log-raw-switch"> Raw</label>""")
-            .contains("""<pre class="log-raw" id="log-raw"></pre>""")
+            .contains("""<button type="button" id="log-copy" hidden>$COPY_ICONS<span class="label">Copy</span></button>""")
+            .contains("function copyConfirmed(")
+            .contains("""<pre class="log-detail" id="log-detail" hidden></pre>""")
     }
 
     @Test
@@ -81,20 +74,10 @@ class LogControllerTest {
             .contains("""<label><input type="checkbox" value="ERROR"> ERROR</label><label><input type="checkbox" value="WARN"> WARN</label>""")
     }
 
-    /** A message can carry SQL or an answer from the environment; neither may turn into markup. */
-    @Test
-    fun `a stack trace is folded under its message and both are escaped`() {
-        recentLog.add(time, "ERROR", "ToolCallAspect", "JIRA", "<b>failed</b>", "java.lang.IllegalStateException: <script>\n\tat Example.run")
-
-        assertThat(controller.logPage())
-            .contains("""<details class="trace" id="trace-1"><summary>&lt;b&gt;failed&lt;/b&gt;</summary><pre>java.lang.IllegalStateException: &lt;script&gt;""")
-            .contains("""<span class="level error">ERROR</span>""")
-    }
-
     @Test
     fun `an empty log says so`() {
         assertThat(controller.logPage())
             .contains("""<p class="note" id="log-empty">Nothing has been logged since the hub started.</p>""")
-            .contains("""<table class="log" id="log-table" hidden>""")
+            .contains("""<div class="log with-environment" id="log" data-lines="2500" data-stream="/status/log/stream?run=$RUN_ID" hidden>""")
     }
 }

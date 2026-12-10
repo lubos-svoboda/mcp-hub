@@ -2,11 +2,15 @@ package cz.lubos.mcphub.tool
 
 import cz.lubos.mcphub.logging.taggedWithEnvironment
 import cz.lubos.mcphub.query.WriteResult
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.ObjectWriter
 import org.aspectj.lang.ProceedingJoinPoint
 import org.aspectj.lang.annotation.Around
 import org.aspectj.lang.annotation.Aspect
 import org.aspectj.lang.reflect.MethodSignature
+import cz.lubos.mcphub.logging.KIND
 import org.slf4j.LoggerFactory
+import org.slf4j.spi.LoggingEventBuilder
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.stereotype.Component
 import java.util.concurrent.atomic.AtomicLong
@@ -33,21 +37,24 @@ class ToolCallAspect {
         val toolName = toolName(joinPoint)
         val startedAt = System.nanoTime()
 
-        logger.info("#{} → {}({})", call, toolName, describeArguments(joinPoint.args))
+        val arguments = namedArguments(joinPoint)
+        val described = shorten(arguments.entries.joinToString(", ") { (name, value) -> "$name=$value" }, LINE_CHARACTERS)
+        logger.atInfo().callFields(CALL, call, toolName).addKeyValue("arguments", ARGUMENT_WRITER.writeValueAsString(arguments))
+            .log("#{} → {}({})", call, toolName, described)
         try {
             val result = joinPoint.proceed()
-            logger.info("#{} ← {} ok in {} ms, {}", call, toolName, elapsed(startedAt), describeResult(result))
+            val milliseconds = elapsed(startedAt)
+            val answer = describeResult(result)
+            logger.atInfo().callFields(RESULT, call, toolName).addKeyValue("milliseconds", milliseconds).addKeyValue("result", answer)
+                .log("#{} ← {} ok in {} ms, {}", call, toolName, milliseconds, answer)
             return result
         } catch (failure: Throwable) {
             // The message alone: the stack trace of an expected refusal is noise, and the tool
             // answer carries the detail anyway.
-            logger.warn(
-                "#{} ✗ {} failed in {} ms: {}",
-                call,
-                toolName,
-                elapsed(startedAt),
-                failure.message?.lineSequence()?.firstOrNull() ?: failure.javaClass.simpleName,
-            )
+            val milliseconds = elapsed(startedAt)
+            val error = failure.message?.lineSequence()?.firstOrNull() ?: failure.javaClass.simpleName
+            logger.atWarn().callFields(FAILURE, call, toolName).addKeyValue("milliseconds", milliseconds).addKeyValue("error", error)
+                .log("#{} ✗ {} failed in {} ms: {}", call, toolName, milliseconds, error)
             throw reportable(failure)
         }
     }
@@ -73,6 +80,10 @@ class ToolCallAspect {
     private fun describeFailure(failure: Throwable): String =
         failure.message?.takeIf { it.isNotBlank() } ?: "${failure.javaClass.simpleName} with no message"
 
+    /** The status pages show a call's lines from these, not from the message. */
+    private fun LoggingEventBuilder.callFields(kind: String, call: Long, toolName: String) =
+        addKeyValue(KIND, kind).addKeyValue("call", call).addKeyValue("tool", toolName)
+
     private fun toolName(joinPoint: ProceedingJoinPoint): String {
         val method = (joinPoint.signature as MethodSignature).method
         return method.getAnnotation(McpTool::class.java)?.name ?: method.name
@@ -80,10 +91,19 @@ class ToolCallAspect {
 
     private fun elapsed(startedAt: Long) = (System.nanoTime() - startedAt) / 1_000_000
 
-    private fun describeArguments(arguments: Array<Any?>): String =
-        arguments.filterNotNull()
-            .joinToString(", ") { argument -> shorten(argument.toString(), ARGUMENT_CHARACTERS) }
-            .let { shorten(it, LINE_CHARACTERS) }
+    /**
+     * The arguments given, each under its parameter's name, in the order the tool declares them. The environment
+     * is left out: the line is tagged with it already.
+     */
+    private fun namedArguments(joinPoint: ProceedingJoinPoint): Map<String, String> {
+        val names = (joinPoint.signature as MethodSignature).parameterNames
+        return buildMap {
+            joinPoint.args.forEachIndexed { index, argument ->
+                val name = names?.getOrNull(index) ?: "argument${index + 1}"
+                if (argument != null && name != ENVIRONMENT_PARAMETER) put(name, shorten(argument.toString(), ARGUMENT_CHARACTERS))
+            }
+        }
+    }
 
     private fun describeResult(result: Any?): String = when (result) {
         null -> "no answer"
@@ -103,8 +123,13 @@ class ToolCallAspect {
     private companion object {
         /** The parameter every tool working on one environment names it by. */
         const val ENVIRONMENT_PARAMETER = "environment"
+        const val CALL = "call"
+        const val RESULT = "result"
+        const val FAILURE = "failure"
         const val ARGUMENT_CHARACTERS = 2_000
         const val LINE_CHARACTERS = 4_000
         val WHITESPACE = Regex("\\s+")
+        /** The status pages read the arguments of a call from this, as a JSON object. */
+        val ARGUMENT_WRITER: ObjectWriter = ObjectMapper().writer()
     }
 }
