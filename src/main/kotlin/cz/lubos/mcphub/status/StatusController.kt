@@ -81,6 +81,7 @@ class StatusController(
                 <div class="header-actions">
                   ${probeState(reloadSeconds)}
                   $OFFLINE_NOTICE
+                  <a class="button" href="$LOG_PATH">$LOG_ICON Log</a>
                   <form method="post" action="/status/check"><button type="submit">$REFRESH_ICON Check now</button></form>
                   ${about()}
                 </div>

@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
+### Added
+
+- The log on the status pages: the *Log* button in the header opens the latest lines of the whole
+  log, filtered by text and by any levels and environments ticked, and an environment's detail
+  shows its own lines with a text filter on a *Log* tab next to its *Tools*. A click on *Time* turns
+  the order, a stack trace stays folded under its message, warnings and errors are coloured, and
+  both lists update themselves; the log page fetches only the lines that are new. A *Raw* switch
+  shows the lines as the console writes them. Only lines since the last start are kept, 50000 in all
+  and 5000 per environment by default; `mcp-hub.log.lines` and `mcp-hub.log.environment-lines`
+  change that.
+
+### Changed
+
+- The probe's log lines carry the environment's tag, like those of a tool call, and leave its name
+  out of the text: `Reachable`, `Unreachable: …`, `Waits: …` and `Connecting`.
+
 ## [1.0.0] - 2026-12-07
 
 ### Changed
@@ -251,7 +269,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.0...v0.8.1

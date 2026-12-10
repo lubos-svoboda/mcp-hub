@@ -15,6 +15,7 @@ data class HubProperties(
     /** Asks GitHub every few hours for the latest release, so the status page can point to a newer one. */
     val updateCheck: Boolean = true,
     val jira: JiraProperties = JiraProperties(),
+    val log: LogProperties = LogProperties(),
 ) {
     fun resolveSettings(): Map<String, EnvironmentSettings> =
         environments.mapValues { (name, environment) -> resolveEnvironment(name, environment) }
@@ -162,6 +163,17 @@ data class JiraProperties(
     val maxAttachmentBytes: Long = 50L * 1024 * 1024,
     /** Downloaded files older than this are deleted; nothing tells the hub when a client is done reading one. */
     val downloadRetentionHours: Long = 24,
+)
+
+/**
+ * How many lines of the log the hub keeps in memory for the status pages. Older lines, and every line
+ * from before the last start, are in the container's log only.
+ */
+data class LogProperties(
+    /** The whole log, shown on its own page. */
+    val lines: Int = 50_000,
+    /** Each environment's lines, shown on its detail; kept apart so a busy environment cannot push out a quiet one's. */
+    val environmentLines: Int = 5_000,
 )
 
 /**

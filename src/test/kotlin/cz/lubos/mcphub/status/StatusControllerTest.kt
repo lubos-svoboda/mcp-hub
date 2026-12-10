@@ -270,6 +270,11 @@ class StatusControllerTest {
     }
 
     @Test
+    fun `the header leads to the log`() {
+        assertThat(controller.statusAsPage()).containsPattern("""<a class="button" href="/status/log"><svg[^>]*>.*</svg> Log</a>""")
+    }
+
+    @Test
     fun `a release check GitHub did not answer says why`() {
         val unanswered = ReleaseCheck("0.5.0", null, enabled = true, latestReleaseUri = URI.create("http://127.0.0.1:1/"))
             .also(ReleaseCheck::refresh)

@@ -1,6 +1,7 @@
 package cz.lubos.mcphub.target
 
 import cz.lubos.mcphub.config.HubProperties
+import cz.lubos.mcphub.logging.taggedWithEnvironment
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.SchedulingConfigurer
 import org.springframework.scheduling.config.IntervalTask
@@ -98,7 +99,7 @@ class ConnectionProbe(
 
     private fun allTargets(): List<ProbeTarget> = registries.flatMap(TargetRegistry::targets)
 
-    private fun probe(target: ProbeTarget) {
+    private fun probe(target: ProbeTarget) = taggedWithEnvironment(target.name) {
         try {
             val note = target.checkReachable()
             record(target.name, ConnectionState.UP, lastError = null, note = note)
@@ -125,18 +126,19 @@ class ConnectionProbe(
                 EnvironmentStatus(connectionState, Instant.now(), lastError, note).also { transition = it }
             }
         }
-        transition?.let { status -> logTransition(environmentName, status, expected) }
+        transition?.let { status -> logTransition(status, expected) }
     }
 
-    private fun logTransition(environmentName: String, status: EnvironmentStatus, expected: Boolean) {
+    /** The line is tagged with the environment's name, so the text leaves it out. */
+    private fun logTransition(status: EnvironmentStatus, expected: Boolean) {
         when (status.connectionState) {
-            ConnectionState.UP -> logger.info("Environment {} is reachable", environmentName)
+            ConnectionState.UP -> logger.info("Reachable")
             ConnectionState.DOWN -> if (expected) {
-                logger.info("Environment {} waits: {}", environmentName, status.lastError)
+                logger.info("Waits: {}", status.lastError)
             } else {
-                logger.warn("Environment {} is unreachable: {}", environmentName, status.lastError)
+                logger.warn("Unreachable: {}", status.lastError)
             }
-            ConnectionState.CONNECTING -> logger.info("Environment {} is connecting", environmentName)
+            ConnectionState.CONNECTING -> logger.info("Connecting")
         }
     }
 

@@ -12,6 +12,9 @@ import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+/** The loggers of HikariCP, the connection pool of every database environment. */
+internal const val POOL_LOGGERS = "com.zaxxer.hikari"
+
 /**
  * Drops the pool's warning with a stack trace for failures the hub raised on purpose, a signed-out
  * Entra account or credentials the guard stopped using, and for a network that does not reach the
@@ -38,8 +41,6 @@ class ExpectedConnectionFailureFilter : TurboFilter() {
     }
 
     private companion object {
-        const val POOL_LOGGERS = "com.zaxxer.hikari"
-
         fun isExpected(failure: Throwable) =
             failure is EntraSignInRequiredException || failure is CredentialsRefusedException || isNetworkFailure(failure)
 
