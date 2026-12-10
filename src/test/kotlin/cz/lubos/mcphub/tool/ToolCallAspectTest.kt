@@ -1,5 +1,6 @@
 package cz.lubos.mcphub.tool
 
+import cz.lubos.mcphub.logging.ENVIRONMENT_MDC_KEY
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest
 import org.junit.jupiter.api.Test
 import org.springframework.ai.mcp.annotation.McpTool
@@ -31,13 +32,13 @@ open class FailingTools {
 open class EnvironmentTools {
 
     @McpTool(name = "environment_tool", description = "Works on one environment.")
-    open fun environmentTool(statement: String, environment: String): String? = MDC.get(ToolCallAspect.ENVIRONMENT)
+    open fun environmentTool(statement: String, environment: String): String? = MDC.get(ENVIRONMENT_MDC_KEY)
 
     @McpTool(name = "failing_environment_tool", description = "Fails on one environment.")
     open fun failingEnvironmentTool(environment: String): String = throw IllegalStateException("refused")
 
     @McpTool(name = "hub_tool", description = "Works on no environment.")
-    open fun hubTool(statement: String): String? = MDC.get(ToolCallAspect.ENVIRONMENT)
+    open fun hubTool(statement: String): String? = MDC.get(ENVIRONMENT_MDC_KEY)
 }
 
 class ToolCallAspectTest {
@@ -69,10 +70,10 @@ class ToolCallAspectTest {
     @Test
     fun `the log lines of a call carry the environment it works on, and only those`() {
         assertEquals("ORACLE_REGV_DB", environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB"))
-        assertNull(MDC.get(ToolCallAspect.ENVIRONMENT))
+        assertNull(MDC.get(ENVIRONMENT_MDC_KEY))
 
         assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
-        assertNull(MDC.get(ToolCallAspect.ENVIRONMENT))
+        assertNull(MDC.get(ENVIRONMENT_MDC_KEY))
     }
 
     @Test

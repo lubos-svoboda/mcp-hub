@@ -1,5 +1,8 @@
 package cz.lubos.mcphub.target
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import cz.lubos.mcphub.config.EnvironmentDefaults
 import cz.lubos.mcphub.config.EnvironmentProperties
 import cz.lubos.mcphub.config.EnvironmentType
@@ -7,10 +10,12 @@ import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.config.PoolDefaults
 import cz.lubos.mcphub.config.ProbeProperties
 import cz.lubos.mcphub.database.EnvironmentRegistry
+import cz.lubos.mcphub.logging.ENVIRONMENT_MDC_KEY
 import cz.lubos.mcphub.support.awaitIdle
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.slf4j.LoggerFactory
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -107,6 +112,26 @@ class ConnectionProbeTest {
         assertThat(probe.statusOf("FIRST_DB")?.connectionState).isEqualTo(ConnectionState.UP)
         assertThat(probe.statusOf("SECOND_DB")?.connectionState).isEqualTo(ConnectionState.CONNECTING)
         assertThrows<IllegalArgumentException> { probe.probeInBackground("NO_SUCH_DB") }
+    }
+
+    /** The status pages file the lines under the tag; the text leaves the name out, as the tag carries it. */
+    @Test
+    fun `the lines of a probe carry the environment it checks`() {
+        val registry = object : TargetRegistry {
+            override fun targets(): Collection<ProbeTarget> =
+                listOf(StubTarget("FIRST_DB") {}, StubTarget("SECOND_DB") { error("Connection refused") })
+        }
+        val probeLogger = LoggerFactory.getLogger(ConnectionProbe::class.java) as Logger
+        val lines = ListAppender<ILoggingEvent>().apply { start() }
+        probeLogger.addAppender(lines)
+        try {
+            ConnectionProbe(listOf(registry), hubProperties).probeAll()
+        } finally {
+            probeLogger.detachAppender(lines)
+        }
+
+        assertThat(lines.list.map { it.mdcPropertyMap[ENVIRONMENT_MDC_KEY] to it.formattedMessage })
+            .containsExactlyInAnyOrder("FIRST_DB" to "Reachable", "SECOND_DB" to "Unreachable: Connection refused")
     }
 
     private class StubTarget(override val name: String, private val check: () -> Unit) : ProbeTarget {

@@ -11,4 +11,9 @@
               value="%clr(%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}){} %clr(${PID:-}){magenta} %clr(--- %esb(){APPLICATION_NAME}%esb{APPLICATION_GROUP}%esb(%X{environment})[%15.15t] ${LOG_CORRELATION_PATTERN:-}){faint}%clr(%-20logger{0}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
     <include resource="org/springframework/boot/logging/logback/base.xml"/>
     <turboFilter class="cz.lubos.mcphub.logging.ExpectedConnectionFailureFilter"/>
+    <!-- Every line also goes to memory, for the log on the status pages; the root keeps the console as well. -->
+    <appender name="RECENT_LOG" class="cz.lubos.mcphub.logging.RecentLogAppender"/>
+    <root>
+        <appender-ref ref="RECENT_LOG"/>
+    </root>
 </configuration>

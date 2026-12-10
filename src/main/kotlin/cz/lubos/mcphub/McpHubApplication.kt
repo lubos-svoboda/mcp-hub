@@ -1,11 +1,13 @@
 package cz.lubos.mcphub
 
 import cz.lubos.mcphub.config.HubProperties
+import cz.lubos.mcphub.logging.RecentLog
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 import org.springframework.boot.runApplication
+import org.springframework.context.annotation.Bean
 import org.springframework.scheduling.annotation.EnableScheduling
 
 // One DataSource per configured environment is built by the registry, so the single
@@ -13,7 +15,12 @@ import org.springframework.scheduling.annotation.EnableScheduling
 @SpringBootApplication(exclude = [DataSourceAutoConfiguration::class])
 @EnableConfigurationProperties(HubProperties::class)
 @EnableScheduling
-class McpHubApplication
+class McpHubApplication {
+
+	/** The lines logged before the configuration was read stay; the sizes now follow `mcp-hub.log`. */
+	@Bean
+	fun recentLog(hubProperties: HubProperties): RecentLog = RecentLog.shared.apply { resize(hubProperties.log) }
+}
 
 fun main(args: Array<String>) {
 	useJdkXmlParsers()

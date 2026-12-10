@@ -554,6 +554,8 @@ A few settings apply to the whole server and sit directly under `mcp-hub`:
 | `status-page-url` | `http://localhost:8282/status` | Where a browser reaches the status page. Messages asking for an Entra sign-in name it, so set it when the port is published under another number. |
 | `update-check` | `true` | Asks GitHub every 6 hours for the latest release, so the status page can announce a newer one. `false` keeps the server from contacting GitHub. |
 | `additional-allowed-hosts` | none | Host names the server answers to besides `localhost`, `127.0.0.1` and `::1`, which it always answers to. Add one, for example `host.docker.internal`, only when a client reaches the server under that name. |
+| `log.lines` | 50000 | Lines of the log kept in memory for the [log page](#status-page). |
+| `log.environment-lines` | 5000 | Lines kept in memory for each environment's detail, apart from the whole log, so a busy environment cannot push out a quiet one's. |
 
 ## Tools
 
@@ -682,13 +684,14 @@ why.
 
 | Address | Content |
 |---|---|
-| <http://127.0.0.1:8282/status> | The running version, which opens when it was released or built, since when the hub runs, the configuration file it was started with, the state of the release check and links to the release notes and GitHub; when GitHub has a newer release, the version turns into its announcement. When the environments were last checked, next to *Check now*. Every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. Below them one folding section per kind of environment, databases first, each saying how many of its environments are down; a row shows an environment's state, since when it holds, access mode and last error. The filter above the sections searches names and descriptions, two buttons next to it fold or unfold every section, and a column header sorts its section; the filter, the sort and the folded sections are remembered by the browser. *Check now* checks every environment at once and the button in a row one of them. The browser tab's icon is the hub's mark, red while any environment is down. `/` redirects here. |
+| <http://127.0.0.1:8282/status> | The running version, which opens when it was released or built, since when the hub runs, the configuration file it was started with, the state of the release check and links to the release notes and GitHub; when GitHub has a newer release, the version turns into its announcement. When the environments were last checked, next to *Log* and *Check now*. Every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. Below them one folding section per kind of environment, databases first, each saying how many of its environments are down; a row shows an environment's state, since when it holds, access mode and last error. The filter above the sections searches names and descriptions, two buttons next to it fold or unfold every section, and a column header sorts its section; the filter, the sort and the folded sections are remembered by the browser. *Check now* checks every environment at once and the button in a row one of them. The browser tab's icon is the hub's mark, red while any environment is down. `/` redirects here. |
 | <http://127.0.0.1:8282/status.json> | The same as JSON, for scripts and monitoring. |
-| `/status/environment/<name>` | Opened by a click on an environment's row: its state, type, description, access (for Jira the writable projects), pool usage, Entra account and last error, a button that checks it, and every tool a client can use on it, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. A filter searches the tools, and writing tools on a read-only environment are marked unavailable. |
+| `/status/log` | The latest lines of the [log](#logging), newest first: date and time, level, environment, class and message, a stack trace folded under its message. Filters by text and by any number of levels and environments ticked; a click on *Time* turns the order. *Raw* shows the lines the filters leave as the console writes them, each stack trace whole, to copy; the browser remembers the choice. Each update brings only the lines logged since the newest one shown. |
+| `/status/environment/<name>` | Opened by a click on an environment's row: its state, type, description, access (for Jira the writable projects), pool usage, Entra account and last error, and a button that checks it. Below them two tabs. *Tools* lists every tool a client can use on the environment, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. A filter searches the tools, and writing tools on a read-only environment are marked unavailable. *Log* shows the environment's own lines of the log with a text filter, the order by *Time* and the *Raw* switch, and updates it with only the new lines as the log page does; `#log` at the end of the address opens it. |
 
 ![Detail of the read-only PostgreSQL environment POSTGRES_CATALOG_DB: up, its type, access, since when and pool usage, then its tools, the writing one marked unavailable, and run_sql_query opened to its description and parameters](docs/environment-detail.png)
 
-Both pages update themselves in place, every 2 seconds while a check runs and every 10 otherwise,
+The pages update themselves in place, every 2 seconds while a check runs and every 10 otherwise,
 without reloading, so a folded section or a typed filter stays as it is; times read as how long ago
 or how soon they are, in your browser's language. After a restart of the hub an open page loads
 again whole, and the detail of an environment that is no longer configured goes to the overview.
@@ -746,8 +749,16 @@ shows as its class alone:
 2026-12-07T09:12:03.418Z  INFO 1 --- [mcphub] [ORACLE_SALES_DB] [    virtual-901] ToolCallAspect       : #7 → run_sql_query(…)
 ```
 
-Lines logged outside a tool call, such as those of the probe, have no environment there, and
-neither do lines of the threads a Jira tool starts to ask Jira several things at once.
+The probe's lines name the environment it checks the same way. Lines of the connection pool carry
+no tag, but start with the pool's name, which is the environment's. Lines of the threads a Jira
+tool starts to ask Jira several things at once have no environment.
+
+The status pages show the log too: the whole of it on `/status/log`, and on an environment's detail
+its own lines, the tagged ones and the pool's. They keep only the latest lines since the server
+started, as many as `log.lines` and `log.environment-lines` say, in memory; the console keeps
+everything. Like the console, they show the SQL and other arguments of every tool call. The server
+has no authentication and relies on being reachable from this machine only; that keeps these pages
+local as well, so do not publish its port beyond `127.0.0.1`.
 
 Arguments are logged shortened to one line, so a query's text appears in the log. A change of an
 environment's state is logged once, when it happens, not on every probe. Every committed write

@@ -1,7 +1,9 @@
 package cz.lubos.mcphub.status
 
 import cz.lubos.mcphub.config.EnvironmentType
+import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.jira.JiraRegistry
+import cz.lubos.mcphub.logging.RecentLog
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.tool.ToolCatalog
 import cz.lubos.mcphub.tool.ToolDescription
@@ -9,25 +11,30 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 
-/** What one environment is, how it is doing and which tools a client can use on it. */
+/** What one environment is, how it is doing, which tools a client can use on it and what it logged. */
 @RestController
 class EnvironmentDetailController(
     private val environmentStatusReporter: EnvironmentStatusReporter,
     private val toolCatalog: ToolCatalog,
     private val jiraRegistry: JiraRegistry,
     private val connectionProbe: ConnectionProbe,
+    private val recentLog: RecentLog,
+    private val hubProperties: HubProperties,
 ) {
 
+    /** With [after], the log only from the line after the one with that sequence, as the page asks on every update. */
     @GetMapping("/status/environment/{environmentName}", produces = [MediaType.TEXT_HTML_VALUE])
-    fun environmentPage(@PathVariable environmentName: String): String {
+    fun environmentPage(@PathVariable environmentName: String, @RequestParam(required = false) after: Long? = null): String {
         val view = environmentStatusReporter.report().firstOrNull { it.name == environmentName }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No environment $environmentName")
         val tools = toolCatalog.toolsFor(view.type)
         val everywhere = toolCatalog.toolsForEveryEnvironment()
         val reloadSeconds = reloadSeconds(connectionProbe)
+        val logEntries = recentLog.of(view.name).after(after)
         return """
             <!doctype html>
             <html lang="en">
@@ -50,13 +57,25 @@ class EnvironmentDetailController(
                 ${view.note?.let { """<div class="banner">${escape(it)}</div>""" } ?: ""}
                 <div class="facts">${facts(view).joinToString("") { (label, value) -> """<div class="fact"><div class="label">$label</div><div class="value">$value</div></div>""" }}</div>
               </section>
-              <div class="toolbar">
-                <h2>Tools</h2><span class="muted">${tools.count { it.readOnly }} read · ${tools.count { !it.readOnly }} write</span>
-                <input type="search" id="tool-filter" placeholder="Filter tools" aria-label="Filter tools">
+              <div class="tabs" role="tablist" aria-label="Sections">
+                <button type="button" role="tab" id="tab-tools" aria-controls="tools-panel" aria-selected="true">Tools <span class="muted">${tools.count { it.readOnly }} read · ${tools.count { !it.readOnly }} write</span></button>
+                <button type="button" role="tab" id="tab-log" aria-controls="log-panel" aria-selected="false">Log <span class="muted" id="log-count">${logEntries.size} ${if (logEntries.size == 1) "line" else "lines"}</span></button>
               </div>
-              ${tools.joinToString("\n") { tool(it, view.readOnly) }}
-              ${if (everywhere.isEmpty()) "" else "<p class=\"note\">For every environment: ${everywhere.joinToString { "<code>${escape(it.name)}</code>" }}</p>"}
-              <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $DETAIL_PAGE_SCRIPT</script>
+              <section id="tools-panel" role="tabpanel" aria-labelledby="tab-tools">
+                <div class="toolbar"><input type="search" id="tool-filter" placeholder="Filter tools" aria-label="Filter tools"></div>
+                ${tools.joinToString("\n") { tool(it, view.readOnly) }}
+                ${if (everywhere.isEmpty()) "" else "<p class=\"note\">For every environment: ${everywhere.joinToString { "<code>${escape(it.name)}</code>" }}</p>"}
+              </section>
+              <section id="log-panel" role="tabpanel" aria-labelledby="tab-log" hidden>
+                <div class="toolbar">
+                  <span class="muted">The latest ${hubProperties.log.environmentLines} lines since the hub started.</span>
+                  $LOG_RAW_SWITCH
+                  <input type="search" id="log-filter" placeholder="Filter the log" aria-label="Filter the log">
+                </div>
+                ${environmentLog(logEntries, hubProperties.log.environmentLines)}
+                $LOG_RAW_VIEW
+              </section>
+              <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $LOG_SCRIPT $DETAIL_PAGE_SCRIPT</script>
             </body>
             </html>
         """.trimIndent()
@@ -104,8 +123,25 @@ class EnvironmentDetailController(
     }
 }
 
-/** The clipboard is there only on a secure origin such as localhost, so the copy button shows only then. */
+/**
+ * The clipboard is there only on a secure origin such as localhost, so the copy button shows only then.
+ * The open tab is kept in the address as #log, so a reload, a link and the back button keep it.
+ */
 private const val DETAIL_PAGE_SCRIPT = """
+    const tabs = [...document.querySelectorAll('[role=tab]')];
+    function showTab(shown) {
+      for (const tab of tabs) {
+        tab.setAttribute('aria-selected', tab === shown);
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== shown;
+      }
+    }
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => {
+        showTab(tab);
+        history.replaceState(null, '', tab.id === 'tab-log' ? '#log' : location.pathname + location.search);
+      });
+    }
+    if (location.hash === '#log') showTab(document.getElementById('tab-log'));
     const toolFilter = document.getElementById('tool-filter');
     toolFilter.addEventListener('input', () => {
       const text = toolFilter.value.trim().toLowerCase();
@@ -119,5 +155,5 @@ private const val DETAIL_PAGE_SCRIPT = """
         copyName.title = 'Copied';
       });
     }
-    keepUpdated(() => {});
+    keepLogUpdated();
 """

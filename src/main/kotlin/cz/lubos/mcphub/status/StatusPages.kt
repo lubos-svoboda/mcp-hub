@@ -2,6 +2,7 @@ package cz.lubos.mcphub.status
 
 import cz.lubos.mcphub.config.EnvironmentType
 import cz.lubos.mcphub.entra.EntraAccountState
+import cz.lubos.mcphub.logging.LogEntry
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
 import java.net.URLEncoder
@@ -28,6 +29,8 @@ internal fun environmentPath(environmentName: String) =
 
 internal fun checkPath(environmentName: String) =
     "/status/check/${URLEncoder.encode(environmentName, StandardCharsets.UTF_8)}"
+
+internal const val LOG_PATH = "/status/log"
 
 /** The product's own logo, served from `static/logos`; the name next to it says what it is. */
 internal fun logo(type: EnvironmentType) = """<img class="logo" src="/logos/${type.name.lowercase()}.svg" alt="">"""
@@ -114,6 +117,7 @@ internal val CHEVRON_DOWN_ICON = icon("""<path d="M6 9l6 6l6 -6"/>""")
 internal val ARROW_UP_ICON = icon("""<path d="M12 5l0 14"/><path d="M18 11l-6 -6"/><path d="M6 11l6 -6"/>""")
 internal val ARROW_LEFT_ICON = icon("""<path d="M5 12l14 0"/><path d="M5 12l6 6"/><path d="M5 12l6 -6"/>""")
 internal val SORT_ICON = icon("""<path d="M8 9l4 -4l4 4"/><path d="M16 15l-4 4l-4 -4"/>""")
+internal val ARROW_DOWN_ICON = icon("""<path d="M12 5l0 14"/><path d="M18 13l-6 6"/><path d="M6 13l6 6"/>""")
 
 /** Drawn here in the style of Tabler Icons: chevrons pointing in fold every section, pointing out unfold them. */
 internal val COLLAPSE_ALL_ICON = icon("""<path d="M7 4l5 5l5 -5"/><path d="M7 20l5 -5l5 5"/>""")
@@ -121,6 +125,10 @@ internal val EXPAND_ALL_ICON = icon("""<path d="M7 9l5 -5l5 5"/><path d="M7 15l5
 internal val COPY_ICON = icon(
     """<path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/>""" +
         """<path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/>""",
+)
+internal val LOG_ICON = icon(
+    """<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"/>""" +
+        """<path d="M9 9l1 0"/><path d="M9 13l6 0"/><path d="M9 17l6 0"/>""",
 )
 internal val KEY_ICON = icon(
     """<path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0"/>""" +
@@ -208,7 +216,7 @@ internal const val STATUS_PAGE_STYLE = """
     .pill.write { background: var(--write-bg); color: var(--write); }
     .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: 1.5rem 0 .6rem; }
     .toolbar h2 { margin: 0; }
-    .toolbar input { margin-left: auto; }
+    .toolbar input[type=search] { margin-left: auto; }
     .account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; margin: 0 0 .5rem;
       padding: .5rem .8rem; border: 1px solid var(--border); border-radius: 10px; }
     .account .action { margin-left: auto; }
@@ -231,6 +239,8 @@ internal const val STATUS_PAGE_STYLE = """
     th button.sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: .25rem; }
     th button.sort:focus-visible { outline: 2px solid var(--link); }
     th[aria-sort=ascending], th[aria-sort=descending] { color: var(--text); }
+    th[aria-sort=ascending] .order.descending, th[aria-sort=descending] .order.ascending { display: none; }
+    .order { display: inline-flex; }
     tr.environment[data-href] { cursor: pointer; }
     tr.environment:hover td { background: var(--hover); }
     a.environment { font-weight: 600; text-decoration: none; }
@@ -269,21 +279,57 @@ internal const val STATUS_PAGE_STYLE = """
     details.tool.unavailable summary code { color: var(--muted); }
     .mode { font-size: .8em; padding: 0 .45rem; border-radius: 4px; background: var(--surface); color: var(--muted); }
     .mode.write { background: var(--write-bg); color: var(--write); }
+    details.multiselect { position: relative; }
+    details.multiselect > summary { list-style: none; }
+    details.multiselect > summary::-webkit-details-marker { display: none; }
+    details.multiselect .choice { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    details.multiselect .panel { position: absolute; left: 0; top: calc(100% + .3rem); z-index: 1; min-width: 100%;
+      max-height: 20rem; overflow: auto; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: 8px;
+      background: var(--page); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
+    details.multiselect label { display: flex; align-items: center; gap: .4rem; padding: .15rem 0; white-space: nowrap; cursor: pointer; }
+    table.log { font-size: .9em; }
+    table.log td { vertical-align: top; padding: .25rem .6rem; }
+    table.log td.time, table.log td.environment, table.log td.logger { color: var(--muted); }
+    /* Every column but the message is as narrow as its content, so the message gets the rest. */
+    table.log th:not(:last-child), table.log td:not(.message) { width: 1%; white-space: nowrap; }
+    table.log td.message { overflow-wrap: anywhere; white-space: pre-wrap; }
+    /* A long class name such as Spring's inner classes would widen its column; the whole one is on hover. */
+    table.log td.logger span { display: block; max-width: 20ch; overflow: hidden; text-overflow: ellipsis; }
+    label.switch { display: inline-flex; align-items: center; gap: .35rem; color: var(--muted); cursor: pointer; }
+    pre.log-raw { margin: 0; padding: .6rem .8rem; border-radius: 8px; background: var(--surface);
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    body.raw-log table.log, body:not(.raw-log) pre.log-raw { display: none; }
+    .level { font-size: .8em; padding: 0 .45rem; border-radius: 4px; background: var(--surface); color: var(--muted); }
+    .level.warn { background: var(--wait-bg); color: var(--wait); }
+    .level.error { background: var(--down-bg); color: var(--down); }
+    details.trace summary { cursor: pointer; }
+    details.trace pre { margin: .4rem 0 0; font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+    .tabs { display: flex; gap: .2rem; margin: 1.5rem 0 0; border-bottom: 1px solid var(--border); }
+    .tabs [role=tab] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+      padding: .4rem .8rem; margin-bottom: -1px; font-weight: 600; color: var(--muted); }
+    .tabs [role=tab][aria-selected=true] { color: var(--text); border-bottom-color: var(--link); }
+    .tabs [role=tab] .muted { font-weight: normal; }
+    [role=tabpanel] > .toolbar { margin-top: .8rem; }
 """
 
 /**
  * The server knows neither the reader's language nor time zone; the browser does. A time reads as how
- * long ago or how soon it is, with the exact moment shown on hover.
+ * long ago or how soon it is, with the exact moment shown on hover. A line of the log shows its date and time.
  */
 internal const val RELATIVE_TIME_SCRIPT = """
     const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
     const narrow = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
+    const dateAndTime = new Intl.DateTimeFormat(undefined, {
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
     function showTimes(root) {
       for (const element of root.querySelectorAll('time.exact[datetime]')) {
         element.textContent = new Date(element.dateTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
       }
-      for (const element of root.querySelectorAll('time[datetime]:not(.exact)')) {
+      for (const element of root.querySelectorAll('time.moment[datetime]')) {
+        element.textContent = dateAndTime.format(new Date(element.dateTime));
+      }
+      for (const element of root.querySelectorAll('time[datetime]:not(.exact):not(.moment)')) {
         const moment = new Date(element.dateTime);
         const seconds = Math.round((moment.getTime() - Date.now()) / 1000);
         const [unit, size] = units.find(([, length]) => Math.abs(seconds) >= length) ?? units[units.length - 1];
@@ -299,15 +345,16 @@ internal const val RELATIVE_TIME_SCRIPT = """
  * section the reader set stays as it is. The interval is the one the server asks for in data-reload-seconds.
  * After a restart of the hub the page loads again whole; a page whose environment is gone goes to the overview.
  * While the hub does not answer, the page says since when and dims what it shows, as it may be out of date.
+ * A page that asks for only what is new gives the address to fetch, and for each part it merges itself, how.
  */
 internal const val LIVE_UPDATE_SCRIPT = """
-    function keepUpdated(afterUpdate) {
+    function keepUpdated(afterUpdate, address = () => location.href, merge = {}) {
       const offline = document.getElementById('offline');
       let lastAnswer = new Date();
       const seconds = () => Number(document.querySelector('[data-reload-seconds]').dataset.reloadSeconds);
       const update = async () => {
         try {
-          const response = await fetch(location.href, { cache: 'no-store' });
+          const response = await fetch(address(), { cache: 'no-store' });
           if (response.status === 404) {
             location.href = '/status';
             return;
@@ -322,6 +369,10 @@ internal const val LIVE_UPDATE_SCRIPT = """
           for (const part of document.querySelectorAll('[data-live]')) {
             const replacement = fresh.getElementById(part.id);
             if (!replacement) continue;
+            if (merge[part.id]) {
+              merge[part.id](part, replacement);
+              continue;
+            }
             if (part.matches('details[open]')) replacement.open = true;
             part.replaceWith(replacement);
           }
@@ -356,3 +407,153 @@ internal fun escape(value: String) = value
     .replace("<", "&lt;")
     .replace(">", "&gt;")
     .replace("\"", "&quot;")
+
+/** Every line of the log, newest first, each naming its environment when it has one. */
+internal fun wholeLog(entries: List<LogEntry>, lines: Int) =
+    logTable(entries, lines, withEnvironment = true, "Nothing has been logged since the hub started.")
+
+/** The lines of one environment, newest first; the page already says which environment it is. */
+internal fun environmentLog(entries: List<LogEntry>, lines: Int) =
+    logTable(entries, lines, withEnvironment = false, "Nothing has been logged for this environment since the hub started.")
+
+/**
+ * An update of the page brings only the lines after the newest one shown; the script adds them to #log-rows
+ * and keeps at most [lines], as many as the hub does.
+ */
+private fun logTable(entries: List<LogEntry>, lines: Int, withEnvironment: Boolean, emptyText: String) = """
+    <p class="note" id="log-empty"${if (entries.isEmpty()) "" else " hidden"}>$emptyText</p>
+    <table class="log" id="log-table"${if (entries.isEmpty()) " hidden" else ""}>
+      <thead><tr>$LOG_TIME_HEADER<th>Level</th>${if (withEnvironment) "<th>Environment</th>" else ""}<th>Class</th><th>Message</th></tr></thead>
+      <tbody id="log-rows" data-live data-lines="$lines">${logRows(entries, withEnvironment)}</tbody>
+    </table>
+""".trimIndent()
+
+/** With [after], only the lines logged after the one with that sequence, as a page asks for on every update. */
+internal fun List<LogEntry>.after(after: Long?): List<LogEntry> = if (after == null) this else takeWhile { it.sequence > after }
+
+/** Newest first as the server sends it; a click turns the order, which the script keeps across updates. */
+private val LOG_TIME_HEADER = """<th aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time """ +
+    """<span class="order descending">$ARROW_DOWN_ICON</span><span class="order ascending">$ARROW_UP_ICON</span></button></th>"""
+
+/** Each row carries its sequence, so the page can ask for the lines after the newest one it has. */
+private fun logRows(entries: List<LogEntry>, withEnvironment: Boolean) = entries.joinToString("\n") { entry ->
+    val level = entry.level.lowercase()
+    val environmentCell = if (withEnvironment) """<td class="environment">${entry.environment?.let(::escape) ?: ""}</td>""" else ""
+    """<tr class="entry" data-sequence="${entry.sequence}" data-level="${escape(entry.level)}" data-environment="${escape(entry.environment ?: "")}">""" +
+        """<td class="time"><time class="moment" datetime="${entry.time}">${entry.time}</time></td>""" +
+        """<td><span class="level $level">${escape(entry.level)}</span></td>$environmentCell""" +
+        """<td class="logger"><span title="${escape(entry.logger)}">${escape(entry.logger)}</span></td><td class="message">${logMessage(entry)}</td></tr>"""
+}
+
+/** The switch between the table and the lines as the console writes them, and the place for those lines. */
+internal const val LOG_RAW_SWITCH = """<label class="switch"><input type="checkbox" id="log-raw-switch"> Raw</label>"""
+internal const val LOG_RAW_VIEW = """<pre class="log-raw" id="log-raw"></pre>"""
+
+/** A stack trace stays folded under the message; its id lets the page keep it open across updates. */
+private fun logMessage(entry: LogEntry): String =
+    entry.stackTrace?.let { trace ->
+        """<details class="trace" id="trace-${entry.sequence}"><summary>${escape(entry.message)}</summary><pre>${escape(trace)}</pre></details>"""
+    } ?: escape(entry.message)
+
+/**
+ * Filters the lines of the log by text, and on the whole log by the levels and environments ticked, again
+ * after every update. A stack trace the reader opened stays open, although the update replaces its element. The raw
+ * view writes the lines the filters leave as the console does, each stack trace whole, ready to copy;
+ * the browser remembers whether it is on.
+ */
+internal const val LOG_SCRIPT = """
+    const logText = document.getElementById('log-filter');
+    const logLevel = document.getElementById('log-level');
+    const logEnvironment = document.getElementById('log-environment');
+    const rawSwitch = document.getElementById('log-raw-switch');
+    const rawView = document.getElementById('log-raw');
+    function ticked(multiselect) {
+      if (!multiselect) return [];
+      const values = [...multiselect.querySelectorAll('input:checked')].map(box => box.value);
+      multiselect.querySelector('.choice').textContent = values.length === 0 ? 'All' : values.join(', ');
+      return values;
+    }
+    document.addEventListener('click', event => {
+      for (const multiselect of document.querySelectorAll('details.multiselect[open]')) {
+        if (!multiselect.contains(event.target)) multiselect.open = false;
+      }
+    });
+    let oldestFirst = localStorage.getItem('mcp-hub.log-oldest-first') === 'true';
+    document.addEventListener('click', event => {
+      if (!event.target.closest('button.log-sort')) return;
+      oldestFirst = !oldestFirst;
+      localStorage.setItem('mcp-hub.log-oldest-first', oldestFirst);
+      arrangeLog();
+    });
+    function orderLog() {
+      for (const table of document.querySelectorAll('table.log')) {
+        table.querySelector('th[aria-sort]').setAttribute('aria-sort', oldestFirst ? 'ascending' : 'descending');
+        table.querySelector('button.log-sort').title = oldestFirst ? 'Oldest first' : 'Newest first';
+        const body = table.tBodies[0];
+        const rows = [...body.rows];
+        const ordered = [...rows].sort((a, b) => (a.dataset.sequence - b.dataset.sequence) * (oldestFirst ? 1 : -1));
+        if (ordered.some((row, index) => row !== rows[index])) body.append(...ordered);
+      }
+    }
+    rawSwitch.checked = localStorage.getItem('mcp-hub.log-raw') === 'true';
+    rawSwitch.addEventListener('change', () => {
+      localStorage.setItem('mcp-hub.log-raw', rawSwitch.checked);
+      arrangeLog();
+    });
+    function rawLine(row) {
+      const message = row.querySelector('td.message');
+      const trace = message.querySelector('pre')?.textContent;
+      const environment = row.dataset.environment ? ' [' + row.dataset.environment + ']' : '';
+      return row.querySelector('time').dateTime + ' ' + row.dataset.level.padStart(5) + environment + ' '
+        + row.querySelector('td.logger').textContent + ' : '
+        + (message.querySelector('summary') ?? message).textContent + (trace ? '\n' + trace : '');
+    }
+    const openTraces = new Set();
+    document.addEventListener('toggle', event => {
+      if (!event.target.matches('details.trace')) return;
+      if (event.target.open) openTraces.add(event.target.id); else openTraces.delete(event.target.id);
+    }, true);
+    function arrangeLog() {
+      orderLog();
+      const text = logText.value.trim().toLowerCase();
+      const levels = ticked(logLevel);
+      const environments = ticked(logEnvironment);
+      for (const row of document.querySelectorAll('tr.entry')) {
+        row.hidden = (text !== '' && !row.textContent.toLowerCase().includes(text))
+          || (levels.length > 0 && !levels.includes(row.dataset.level))
+          || (environments.length > 0 && !environments.includes(row.dataset.environment));
+      }
+      for (const id of openTraces) {
+        const trace = document.getElementById(id);
+        if (trace) trace.open = true;
+      }
+      document.body.classList.toggle('raw-log', rawSwitch.checked);
+      if (rawSwitch.checked) {
+        const lines = [...document.querySelectorAll('tr.entry')].filter(row => !row.hidden).map(rawLine).join('\n');
+        if (rawView.textContent !== lines) rawView.textContent = lines;
+      }
+    }
+    for (const control of [logText, logLevel, logEnvironment]) control?.addEventListener('input', arrangeLog);
+    arrangeLog();
+
+    // Asks only for the lines after the newest one shown, as the whole log would be megabytes every few
+    // seconds, and drops the oldest ones the hub dropped too; arrangeLog then puts the new ones in order.
+    function keepLogUpdated() {
+      const newestFirst = rows => [...rows.children].sort((a, b) => b.dataset.sequence - a.dataset.sequence);
+      keepUpdated(arrangeLog, () => {
+        const address = new URL(location.href);
+        address.searchParams.set('after', newestFirst(document.getElementById('log-rows'))[0]?.dataset.sequence ?? '0');
+        return address;
+      }, {
+        'log-rows': (rows, fresh) => {
+          rows.prepend(...fresh.children);
+          for (const row of newestFirst(rows).slice(Number(rows.dataset.lines))) row.remove();
+          const count = rows.children.length;
+          document.getElementById('log-table').hidden = count === 0;
+          document.getElementById('log-empty').hidden = count > 0;
+          const counter = document.getElementById('log-count');
+          if (counter) counter.textContent = count + (count === 1 ? ' line' : ' lines');
+        },
+      });
+    }
+"""
