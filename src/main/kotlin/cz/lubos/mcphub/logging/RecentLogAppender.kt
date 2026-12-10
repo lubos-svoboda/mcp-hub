@@ -4,6 +4,12 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.AppenderBase
 
+/** The key-value pair of a log line that says what it is about; see [LogEntry.fields]. */
+const val KIND = "kind"
+
+/** The [KIND] of a line that records a change made in an environment. */
+const val WRITE = "write"
+
 /** Hands every line of the log to [RecentLog], next to the console, which keeps writing every line as before. */
 class RecentLogAppender @JvmOverloads constructor(
     private val recentLog: RecentLog = RecentLog.shared,
@@ -17,6 +23,7 @@ class RecentLogAppender @JvmOverloads constructor(
             environment = environmentOf(event),
             message = event.formattedMessage,
             stackTrace = event.throwableProxy?.let { ThrowableProxyUtil.asString(it).take(MAX_STACK_TRACE_CHARACTERS) },
+            fields = event.keyValuePairs.orEmpty().associate { it.key to it.value.toString() },
         )
     }
 

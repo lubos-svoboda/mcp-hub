@@ -1,6 +1,8 @@
 package cz.lubos.mcphub.query
 
 import cz.lubos.mcphub.database.DatabaseEnvironment
+import cz.lubos.mcphub.logging.KIND
+import cz.lubos.mcphub.logging.WRITE
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.sql.Connection
@@ -40,7 +42,8 @@ class WriteStatementRunner {
                     connection.commit()
 
                     // The only trace a write leaves behind, so it is logged whole.
-                    logger.info("Wrote to {}: {} row(s) affected by [{}]", settings.name, affectedRows, sql)
+                    logger.atInfo().addKeyValue(KIND, WRITE).addKeyValue("rows", affectedRows).addKeyValue("sql", sql)
+                        .log("Wrote to {}: {} row(s) affected by [{}]", settings.name, affectedRows, sql)
                     WriteResult(environment = settings.name, affectedRows = affectedRows)
                 }
             } catch (failure: SQLException) {

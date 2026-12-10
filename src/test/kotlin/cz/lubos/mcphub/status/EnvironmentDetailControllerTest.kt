@@ -49,10 +49,11 @@ class EnvironmentDetailControllerTest {
     private val recentLog = RecentLog(hubProperties.log)
     private val controller = EnvironmentDetailController(reporter, toolCatalog, jiraRegistry, probe, recentLog, hubProperties)
 
+    /** The tab counts the lines kept of its environment; the script fills the list from the stream of that environment. */
     @Test
-    fun `the detail shows the log lines of its environment alone`() {
+    fun `the detail has the log of its environment alone`() {
         val time = Instant.parse("2026-12-10T08:00:00Z")
-        recentLog.add(time, "WARN", "ConnectionProbe", "JIRA", "Unreachable: <html> answered", null)
+        recentLog.add(time, "WARN", "ConnectionProbe", "JIRA", "Unreachable: answered", null)
         recentLog.add(time, "INFO", "ToolCallAspect", "JIRA_READER", "#2 → get_jira_issue", null)
         recentLog.add(time, "INFO", "McpHubApplication", null, "Tomcat started on port 8080", null)
 
@@ -61,20 +62,17 @@ class EnvironmentDetailControllerTest {
         assertThat(page)
             .contains("""<button type="button" role="tab" id="tab-log" aria-controls="log-panel" aria-selected="false">Log <span class="muted" id="log-count">1 line</span></button>""")
             .contains("""<section id="log-panel" role="tabpanel" aria-labelledby="tab-log" hidden>""")
-            .contains("""<tbody id="log-rows" data-live data-lines="5000"><tr class="entry" data-sequence="1" data-level="WARN" data-environment="JIRA">""")
-            .contains("""<td><span class="level warn">WARN</span></td><td class="logger"><span title="ConnectionProbe">ConnectionProbe</span></td><td class="message">Unreachable: &lt;html&gt; answered</td>""")
-            .doesNotContain("get_jira_issue</td>", "Tomcat started")
-        assertThat(controller.environmentPage("JIRA_READER")).contains("#2 → get_jira_issue")
+            .contains("""<div class="log" id="log" data-lines="5000" data-stream="/status/log/stream?run=$RUN_ID&amp;environment=JIRA">""")
+            .contains("<span>Level</span><span>Message</span>")
+            .doesNotContain("<span>Environment</span>")
     }
 
-    /** The page asks so on every update, instead of fetching the thousands of lines it already shows. */
+    /** The tick replaces the copy icon for a moment once the name is copied. */
     @Test
-    fun `asked for the lines after one, the detail brings only the newer ones of its environment`() {
-        val time = Instant.parse("2026-12-10T08:00:00Z")
-        listOf("one", "two", "three").forEach { recentLog.add(time, "INFO", "ToolCallAspect", "JIRA", "line $it", null) }
-
-        assertThat(controller.environmentPage("JIRA", after = 1)).contains("line three", "line two").doesNotContain("line one")
-        assertThat(controller.environmentPage("JIRA", after = 3)).contains("""<tbody id="log-rows" data-live data-lines="5000"></tbody>""")
+    fun `the name can be copied, with a tick to confirm it`() {
+        assertThat(controller.environmentPage("JIRA"))
+            .contains("""title="Copy the name" aria-label="Copy the name" hidden>$COPY_ICONS</button>""")
+            .contains("copyConfirmed(copyName, copyName.dataset.name, 'Copied')")
     }
 
     @Test
@@ -82,7 +80,7 @@ class EnvironmentDetailControllerTest {
         assertThat(controller.environmentPage("JIRA"))
             .contains("0 lines</span>")
             .contains("""<p class="note" id="log-empty">Nothing has been logged for this environment since the hub started.</p>""")
-            .contains("""<table class="log" id="log-table" hidden>""")
+            .contains("""<div class="log" id="log" data-lines="5000" data-stream="/status/log/stream?run=$RUN_ID&amp;environment=JIRA" hidden>""")
     }
 
     @Test

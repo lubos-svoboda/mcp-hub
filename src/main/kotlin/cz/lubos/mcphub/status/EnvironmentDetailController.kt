@@ -11,7 +11,6 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
-import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 
@@ -26,15 +25,14 @@ class EnvironmentDetailController(
     private val hubProperties: HubProperties,
 ) {
 
-    /** With [after], the log only from the line after the one with that sequence, as the page asks on every update. */
     @GetMapping("/status/environment/{environmentName}", produces = [MediaType.TEXT_HTML_VALUE])
-    fun environmentPage(@PathVariable environmentName: String, @RequestParam(required = false) after: Long? = null): String {
+    fun environmentPage(@PathVariable environmentName: String): String {
         val view = environmentStatusReporter.report().firstOrNull { it.name == environmentName }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No environment $environmentName")
         val tools = toolCatalog.toolsFor(view.type)
         val everywhere = toolCatalog.toolsForEveryEnvironment()
         val reloadSeconds = reloadSeconds(connectionProbe)
-        val logEntries = recentLog.of(view.name).after(after)
+        val logLines = recentLog.count(view.name)
         return """
             <!doctype html>
             <html lang="en">
@@ -46,7 +44,7 @@ class EnvironmentDetailController(
                 <a class="button" href="/status">$ARROW_LEFT_ICON Status</a>
                 ${logo(view.type)}
                 <h1>${escape(view.name)}</h1>
-                <button type="button" id="copy-name" class="icon" data-name="${escape(view.name)}" title="Copy the name" aria-label="Copy the name" hidden>$COPY_ICON</button>
+                <button type="button" id="copy-name" class="icon" data-name="${escape(view.name)}" title="Copy the name" aria-label="Copy the name" hidden>$COPY_ICONS</button>
                 <span id="state" data-live>${stateBadge(view.state)}</span>
                 $OFFLINE_NOTICE
                 <form id="check" class="check" data-live method="post" action="${checkPath(view.name)}"><input type="hidden" name="return" value="${StatusController.RETURN_TO_DETAIL}"><button type="submit">$REFRESH_ICON ${if (view.credentialRefusal == null) "Check now" else "Try once"}</button></form>
@@ -59,7 +57,7 @@ class EnvironmentDetailController(
               </section>
               <div class="tabs" role="tablist" aria-label="Sections">
                 <button type="button" role="tab" id="tab-tools" aria-controls="tools-panel" aria-selected="true">Tools <span class="muted">${tools.count { it.readOnly }} read · ${tools.count { !it.readOnly }} write</span></button>
-                <button type="button" role="tab" id="tab-log" aria-controls="log-panel" aria-selected="false">Log <span class="muted" id="log-count">${logEntries.size} ${if (logEntries.size == 1) "line" else "lines"}</span></button>
+                <button type="button" role="tab" id="tab-log" aria-controls="log-panel" aria-selected="false">Log <span class="muted" id="log-count">$logLines ${if (logLines == 1) "line" else "lines"}</span></button>
               </div>
               <section id="tools-panel" role="tabpanel" aria-labelledby="tab-tools">
                 <div class="toolbar"><input type="search" id="tool-filter" placeholder="Filter tools" aria-label="Filter tools"></div>
@@ -68,14 +66,14 @@ class EnvironmentDetailController(
               </section>
               <section id="log-panel" role="tabpanel" aria-labelledby="tab-log" hidden>
                 <div class="toolbar">
-                  <span class="muted">The latest ${hubProperties.log.environmentLines} lines since the hub started.</span>
+                  <span class="muted">The latest ${hubProperties.log.environmentLines} lines since the hub started; a click on one shows it whole.</span>
                   $LOG_RAW_SWITCH
+                  $LOG_COPY_BUTTON
                   <input type="search" id="log-filter" placeholder="Filter the log" aria-label="Filter the log">
                 </div>
-                ${environmentLog(logEntries, hubProperties.log.environmentLines)}
-                $LOG_RAW_VIEW
+                ${environmentLog(view.name, hubProperties.log.environmentLines, logLines)}
               </section>
-              <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $LOG_SCRIPT $DETAIL_PAGE_SCRIPT</script>
+              <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $COPY_SCRIPT $LOG_SCRIPT $DETAIL_PAGE_SCRIPT</script>
             </body>
             </html>
         """.trimIndent()
@@ -150,10 +148,7 @@ private const val DETAIL_PAGE_SCRIPT = """
     const copyName = document.getElementById('copy-name');
     if (navigator.clipboard) {
       copyName.hidden = false;
-      copyName.addEventListener('click', async () => {
-        await navigator.clipboard.writeText(copyName.dataset.name);
-        copyName.title = 'Copied';
-      });
+      copyName.addEventListener('click', () => copyConfirmed(copyName, copyName.dataset.name, 'Copied'));
     }
     keepLogUpdated();
 """

@@ -1,8 +1,10 @@
 package cz.lubos.mcphub.target
 
 import cz.lubos.mcphub.config.HubProperties
+import cz.lubos.mcphub.logging.KIND
 import cz.lubos.mcphub.logging.taggedWithEnvironment
 import org.slf4j.LoggerFactory
+import org.slf4j.spi.LoggingEventBuilder
 import org.springframework.scheduling.annotation.SchedulingConfigurer
 import org.springframework.scheduling.config.IntervalTask
 import org.springframework.scheduling.config.ScheduledTaskRegistrar
@@ -132,14 +134,20 @@ class ConnectionProbe(
     /** The line is tagged with the environment's name, so the text leaves it out. */
     private fun logTransition(status: EnvironmentStatus, expected: Boolean) {
         when (status.connectionState) {
-            ConnectionState.UP -> logger.info("Reachable")
+            ConnectionState.UP -> logger.atInfo().stateFields("UP", null).log("Reachable")
             ConnectionState.DOWN -> if (expected) {
-                logger.info("Waits: {}", status.lastError)
+                logger.atInfo().stateFields("WAITS", status.lastError).log("Waits: {}", status.lastError)
             } else {
-                logger.warn("Unreachable: {}", status.lastError)
+                logger.atWarn().stateFields("DOWN", status.lastError).log("Unreachable: {}", status.lastError)
             }
-            ConnectionState.CONNECTING -> logger.info("Connecting")
+            ConnectionState.CONNECTING -> logger.atInfo().stateFields("CONNECTING", null).log("Connecting")
         }
+    }
+
+    /** The status pages show the state as a badge, from these fields. */
+    private fun LoggingEventBuilder.stateFields(state: String, detail: String?): LoggingEventBuilder {
+        addKeyValue(KIND, "state").addKeyValue("state", state)
+        return if (detail == null) this else addKeyValue("detail", detail)
     }
 
     /** The driver's own wording is kept; only the cause is unwrapped when it adds detail. */

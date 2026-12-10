@@ -1,11 +1,15 @@
 package cz.lubos.mcphub.tool
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import cz.lubos.mcphub.logging.ENVIRONMENT_MDC_KEY
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest
 import org.junit.jupiter.api.Test
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.method.tool.ReturnMode
 import org.springframework.ai.mcp.annotation.method.tool.SyncMcpToolMethodCallback
+import org.slf4j.LoggerFactory
 import org.slf4j.MDC
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory
 import java.sql.SQLException
@@ -74,6 +78,49 @@ class ToolCallAspectTest {
 
         assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
         assertNull(MDC.get(ENVIRONMENT_MDC_KEY))
+    }
+
+    /** The environment tags the line already, so the arguments leave it out. */
+    @Test
+    fun `a call is logged with its arguments by name`() {
+        val aspectLogger = LoggerFactory.getLogger(ToolCallAspect::class.java) as Logger
+        val lines = ListAppender<ILoggingEvent>().apply { start() }
+        aspectLogger.addAppender(lines)
+        try {
+            environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB")
+        } finally {
+            aspectLogger.detachAppender(lines)
+        }
+
+        assertTrue(lines.list.first().formattedMessage.endsWith(" → environment_tool(statement=select 1 from dual)"))
+    }
+
+    /** The status pages show the parts of a call's lines from these, not from the message. */
+    @Test
+    fun `the log lines of a call carry its parts as key-value pairs`() {
+        val aspectLogger = LoggerFactory.getLogger(ToolCallAspect::class.java) as Logger
+        val lines = ListAppender<ILoggingEvent>().apply { start() }
+        aspectLogger.addAppender(lines)
+        try {
+            environmentTools.environmentTool("select  1\nfrom dual", "ORACLE_REGV_DB")
+            assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
+        } finally {
+            aspectLogger.detachAppender(lines)
+        }
+
+        val fields = lines.list.map { event -> event.keyValuePairs.associate { it.key to it.value.toString() } - "milliseconds" }
+        val call = fields.first().getValue("call")
+        val failedCall = fields[2].getValue("call")
+        assertEquals(
+            listOf(
+                mapOf("kind" to "call", "call" to call, "tool" to "environment_tool", "arguments" to """{"statement":"select 1 from dual"}"""),
+                mapOf("kind" to "result", "call" to call, "tool" to "environment_tool", "result" to "14 characters"),
+                mapOf("kind" to "call", "call" to failedCall, "tool" to "failing_environment_tool", "arguments" to "{}"),
+                mapOf("kind" to "failure", "call" to failedCall, "tool" to "failing_environment_tool", "error" to "refused"),
+            ),
+            fields,
+        )
+        assertTrue(lines.list.filter { it.formattedMessage.contains(" in ") }.all { event -> event.keyValuePairs.any { it.key == "milliseconds" } })
     }
 
     @Test

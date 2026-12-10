@@ -128,14 +128,14 @@ class StatusController(
             else -> "About"
         }
         val facts = listOfNotNull(
-            "Version" to (currentVersion?.let { """<a href="${escape(releaseCheck.currentVersionUrl)}">v${escape(it)}</a>""" } ?: "unknown"),
+            "Version" to (currentVersion?.let { externalLink(releaseCheck.currentVersionUrl, "v${escape(it)}") } ?: "unknown"),
             releaseCheck.builtAt?.let { builtAt ->
                 // A release is built from its tag, so its build time is when it was released.
                 val what = if (currentVersion != null && ReleaseCheck.RELEASE_VERSION.matches(currentVersion)) "Released" else "Built"
                 what to """<time class="exact" datetime="$builtAt">$builtAt</time>"""
             },
             newer?.let { release ->
-                "Newer release" to """<a href="${escape(release.url)}">v${escape(release.version)}</a>""" +
+                "Newer release" to externalLink(release.url, "v${escape(release.version)}") +
                     (release.publishedAt?.let { " published ${time(it.toString())}" } ?: "")
             },
             "Running since" to time(startedAt.toString()),
@@ -147,7 +147,7 @@ class StatusController(
               <summary class="chip${if (newer != null) " new" else ""}">$label $CHEVRON_DOWN_ICON</summary>
               <div class="panel">
                 <dl>${facts.joinToString("") { (label, value) -> "<dt>$label</dt><dd>$value</dd>" }}</dl>
-                <div class="links"><a href="${escape(newer?.url ?: releaseCheck.currentVersionUrl)}">Release notes</a><a href="${ReleaseCheck.REPOSITORY_URL}">GitHub</a></div>
+                <div class="links">${externalLink(newer?.url ?: releaseCheck.currentVersionUrl, "Release notes")}${externalLink(ReleaseCheck.REPOSITORY_URL, "GitHub")}</div>
               </div>
             </details>
         """.trimIndent()

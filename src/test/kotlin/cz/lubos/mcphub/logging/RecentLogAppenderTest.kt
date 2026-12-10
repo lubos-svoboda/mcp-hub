@@ -3,6 +3,7 @@ package cz.lubos.mcphub.logging
 import ch.qos.logback.classic.LoggerContext
 import cz.lubos.mcphub.config.LogProperties
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test
 import org.slf4j.MDC
 import java.sql.SQLException
@@ -31,6 +32,14 @@ class RecentLogAppenderTest {
         assertThat(entry.message).isEqualTo("#7 → run_sql_query")
         assertThat(entry.stackTrace).isNull()
         assertThat(recentLog.all()).containsExactly(entry)
+    }
+
+    @Test
+    fun `the key-value pairs of a line are its fields`() {
+        logger("cz.lubos.mcphub.tool.ToolCallAspect").atInfo().addKeyValue("kind", "result").addKeyValue("milliseconds", 6L)
+            .log("#7 ← run_sql_query ok in 6 ms")
+
+        assertThat(recentLog.all().single().fields).containsExactly(entry("kind", "result"), entry("milliseconds", "6"))
     }
 
     /** Logged the way HikariCP's PoolBase logs it, on a thread of the pool, without the MDC. */

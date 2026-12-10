@@ -3,6 +3,8 @@ package cz.lubos.mcphub.tool
 import cz.lubos.mcphub.grafana.GrafanaInstance
 import cz.lubos.mcphub.grafana.GrafanaRegistry
 import cz.lubos.mcphub.grafana.LokiReader
+import cz.lubos.mcphub.logging.KIND
+import cz.lubos.mcphub.logging.WRITE
 import org.slf4j.LoggerFactory
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
@@ -149,7 +151,8 @@ class GrafanaTools(
 
         val answer = instance.request(upperCasedMethod, endpoint, body)
         // The only trace a change leaves behind.
-        logger.info("Changed {}: {} {}", instance.name, upperCasedMethod, endpoint)
+        logger.atInfo().addKeyValue(KIND, WRITE).addKeyValue("method", upperCasedMethod).addKeyValue("endpoint", endpoint)
+            .log("Changed {}: {} {}", instance.name, upperCasedMethod, endpoint)
         return answer
     }
 

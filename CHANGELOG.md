@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-10
+
+### Changed
+
+- The log page and an environment's *Log* tab show a new line as soon as it is logged instead of
+  on their next update: the hub streams the lines as server-sent events at `/status/log/stream`. A
+  browser that loses the stream connects again within a second and gets the lines it missed.
+- The log is a list of one row per line, which draws only the rows in view. A click on a line shows
+  it whole below the list, its stack trace included, instead of a stack trace folded in the row; *Raw*
+  shows the rows as the console writes them, and the new *Copy* copies the lines the filters leave.
+- A line of the log shows its time to the millisecond, without the date, and every other row is a shade
+  darker; a warning or an error shows in its colour. Pointing at a line shows it whole in a window with
+  its class and full date, so the *Class* column is gone. Scrolled away from the newest line, a button
+  says how many new ones came and goes back to them.
+- A tool call in the log shows its number, the tool, its arguments by name and how long it took,
+  coloured once it takes a second or ten. SQL and the answer of a failed call stand apart in a box, SQL
+  with its keywords, quoted text and numbers marked, and the window over a line lays SQL out clause by
+  clause. A probe shows the state as a badge, and a write is marked as one. They are logged with
+  key-value pairs for it, which the console does not show; other lines get quoted text, error codes,
+  paths and numbers with a unit marked.
+- The console line of a tool call names each argument, `#7 → run_sql_query(sql=select 1, rows=10)`,
+  and leaves out the environment, which the line is tagged with already.
+- A copy button shows a tick for a moment, *Copy* on the log also how many lines it copied, or says
+  that the browser refused. A click on a line of the log brings its detail below the list into view, and
+  every button gives way under the pointer.
+- Links to other sites, the release notes and GitHub in the version panel, open in a new tab and
+  carry an icon that says so.
+- Pages and JSON answers go compressed to a client that accepts it (`server.compression`).
+
+### Fixed
+
+- A full log no longer slows its pages down. With 50000 lines, the browser took about half a second
+  to lay the table out again after every new line, during which the page did not respond.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
@@ -269,7 +303,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.8.1...v0.9.0
