@@ -47,9 +47,11 @@ class LogControllerTest {
         assertThat(page)
             .contains("The hub keeps the latest 2500 lines since it started")
             .contains("""<p class="note" id="log-empty" hidden>""")
-            .contains("""<div class="log with-environment" id="log" data-lines="2500" data-stream="/status/log/stream?run=$RUN_ID">""")
+            .contains("""<div class="log with-environment with-client" id="log" data-lines="2500" data-stream="/status/log/stream?run=$RUN_ID">""")
             .contains("""<span aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time """)
-            .contains("<span>Environment</span><span>Message</span>")
+            .contains("<span>Environment</span><span>Client</span><span>Message</span>")
+            .contains("""<details class="multiselect" id="log-client"><summary class="button">Client: <span class="choice">All</span>""")
+            .contains("""<p class="none">No MCP session has called a tool yet.</p>""")
             .contains("""<button type="button" class="log-new" id="log-new" hidden></button>""")
             .contains("""<div class="log-peek" id="log-peek" hidden></div>""")
             .contains("""<div class="log-viewport" id="log-viewport" tabindex="0"><div class="log-rows" id="log-rows"></div></div>""")
@@ -61,6 +63,7 @@ class LogControllerTest {
     fun `the log can be switched to the lines as the console writes them, and copied`() {
         assertThat(controller.logPage())
             .contains("""<label class="switch"><input type="checkbox" id="log-raw-switch"> Raw</label>""")
+            .contains("""<body class="wide">""")
             .contains("""<button type="button" id="log-copy" hidden>$COPY_ICONS<span class="label">Copy</span></button>""")
             .contains("function copyConfirmed(")
             .contains("""<pre class="log-detail" id="log-detail" hidden></pre>""")
@@ -78,6 +81,6 @@ class LogControllerTest {
     fun `an empty log says so`() {
         assertThat(controller.logPage())
             .contains("""<p class="note" id="log-empty">Nothing has been logged since the hub started.</p>""")
-            .contains("""<div class="log with-environment" id="log" data-lines="2500" data-stream="/status/log/stream?run=$RUN_ID" hidden>""")
+            .contains("""<div class="log with-environment with-client" id="log" data-lines="2500" data-stream="/status/log/stream?run=$RUN_ID" hidden>""")
     }
 }

@@ -27,7 +27,7 @@ class LogController(
             <head>
               ${pageHead("Log – MCP Hub", overallState(environments.map(EnvironmentView::state)), reloadSeconds)}
             </head>
-            <body>
+            <body class="wide">
               <header>
                 <a class="button" href="/status">$ARROW_LEFT_ICON Status</a>
                 <h1>Log</h1>
@@ -37,6 +37,7 @@ class LogController(
               <div class="toolbar">
                 ${multiselect("log-level", "Level", LEVELS)}
                 ${multiselect("log-environment", "Environment", environmentNames)}
+                ${multiselect("log-client", "Client", emptyList(), "No MCP session has called a tool yet.")}
                 $LOG_RAW_SWITCH
                 $LOG_COPY_BUTTON
                 <input type="search" id="log-filter" placeholder="Filter the log" aria-label="Filter the log">
@@ -48,9 +49,13 @@ class LogController(
         """.trimIndent()
     }
 
-    /** A filter of several values at once; with none ticked it lets every line through. */
-    private fun multiselect(id: String, label: String, values: List<String>): String {
-        val options = values.joinToString("") { """<label><input type="checkbox" value="${escape(it)}"> ${escape(it)}</label>""" }
+    /**
+     * A filter of several values at once; with none ticked it lets every line through. The script adds the clients
+     * as their sessions show up; until then [emptyText] says why there is nothing to tick.
+     */
+    private fun multiselect(id: String, label: String, values: List<String>, emptyText: String? = null): String {
+        val options = values.joinToString("") { """<label><input type="checkbox" value="${escape(it)}"> ${escape(it)}</label>""" } +
+            (emptyText?.let { """<p class="none">${escape(it)}</p>""" } ?: "")
         return """<details class="multiselect" id="$id"><summary class="button">$label: <span class="choice">All</span> $CHEVRON_DOWN_ICON</summary><div class="panel">$options</div></details>"""
     }
 

@@ -4,11 +4,13 @@
     <!--
         Spring Boot's console line with two changes: the logger shows as its class alone instead of
         its whole package, and a line logged during a tool call carries the environment the tool works
-        on, as [ORACLE_REGV_DB] after [mcphub]. ToolCallAspect puts it into the MDC; other lines leave
-        the brackets out. Set before the include, because Spring Boot keeps a pattern already set.
+        on, as [ORACLE_REGV_DB] after [mcphub], and the MCP session the call came from, its ID shortened,
+        as [7f3a2b9e]. ToolCallAspect and ToolCallerWiring put them into the MDC; other lines leave the
+        brackets out. The session's brackets come from %replace in a %clr of its own: a second
+        bracketed part inside the first %clr is printed as plain text. The MDC also holds the folder of the session, which only the log page shows. Set before the include, because Spring Boot keeps a pattern already set.
     -->
     <property name="CONSOLE_LOG_PATTERN"
-              value="%clr(%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}){} %clr(${PID:-}){magenta} %clr(--- %esb(){APPLICATION_NAME}%esb{APPLICATION_GROUP}%esb(%X{environment})[%15.15t] ${LOG_CORRELATION_PATTERN:-}){faint}%clr(%-20logger{0}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+              value="%clr(%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}){} %clr(${PID:-}){magenta} %clr(--- %esb(){APPLICATION_NAME}%esb{APPLICATION_GROUP}%esb(%X{environment})){faint}%clr(%replace([%X{session}] ){'^\[\] $', ''}[%15.15t] ${LOG_CORRELATION_PATTERN:-}){faint}%clr(%-20logger{0}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
     <include resource="org/springframework/boot/logging/logback/base.xml"/>
     <turboFilter class="cz.lubos.mcphub.logging.ExpectedConnectionFailureFilter"/>
     <!-- Every line also goes to memory, for the log on the status pages; the root keeps the console as well. -->

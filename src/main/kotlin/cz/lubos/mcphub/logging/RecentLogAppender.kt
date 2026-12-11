@@ -24,6 +24,8 @@ class RecentLogAppender @JvmOverloads constructor(
             message = event.formattedMessage,
             stackTrace = event.throwableProxy?.let { ThrowableProxyUtil.asString(it).take(MAX_STACK_TRACE_CHARACTERS) },
             fields = event.keyValuePairs.orEmpty().associate { it.key to it.value.toString() },
+            session = event.mdcPropertyMap[SESSION_MDC_KEY],
+            folder = event.mdcPropertyMap[FOLDER_MDC_KEY],
         )
     }
 

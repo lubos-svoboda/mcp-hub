@@ -46,6 +46,18 @@ class LogStreamControllerTest {
         assertThat(sent.single().second).endsWith(""""stackTrace":null,"fields":{"kind":"result","call":"7","milliseconds":"6"}}]""")
     }
 
+    /** A line logged during a tool call names the session it came from and the folder of its client. */
+    @Test
+    fun `the session and folder of a line go with it`() {
+        recentLog.add(Instant.parse("2026-12-10T08:00:00Z"), "INFO", "ToolCallAspect", "JIRA", "#7 ← get_jira_issue ok in 6 ms", null,
+            session = "7f3a2b9e", folder = "D:/work/shop")
+        val subscription = recentLog.subscribe(environment = null, after = 0, capacity = 10)
+
+        streamLines(subscription, send = { newest, lines -> sent += newest to lines }, keepAlive = subscription::close, wait = SHORT)
+
+        assertThat(sent.single().second).endsWith(""""stackTrace":null,"session":"7f3a2b9e","folder":"D:/work/shop"}]""")
+    }
+
     /** A message can carry SQL or an answer from the environment; the page puts it in as text, and the event stays one line. */
     @Test
     fun `markup and line breaks in a line stay inside its JSON string`() {

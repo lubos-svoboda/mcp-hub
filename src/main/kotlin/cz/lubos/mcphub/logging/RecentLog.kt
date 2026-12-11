@@ -19,6 +19,10 @@ data class LogEntry(
      * reading them from the message: a tool call, the state of an environment or a write.
      */
     val fields: Map<String, String> = emptyMap(),
+    /** The MCP session a tool call came from, its ID shortened, for every line logged during the call. */
+    val session: String? = null,
+    /** The folder the client of that session works in, when it said. */
+    val folder: String? = null,
 )
 
 /**
@@ -49,8 +53,10 @@ class RecentLog(properties: LogProperties) {
         message: String,
         stackTrace: String?,
         fields: Map<String, String> = emptyMap(),
+        session: String? = null,
+        folder: String? = null,
     ) {
-        val entry = LogEntry(++lastSequence, time, level, logger, environment, message, stackTrace, fields)
+        val entry = LogEntry(++lastSequence, time, level, logger, environment, message, stackTrace, fields, session, folder)
         all.addKept(entry, lines)
         environment?.let { byEnvironment.getOrPut(it) { ArrayDeque() }.addKept(entry, environmentLines) }
         for (subscription in subscriptions) {
