@@ -126,6 +126,11 @@ internal data class StreamedLine(
     /** Left out when the line has none, as most have. */
     @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val fields: Map<String, String>,
+    /** Left out for a line logged outside a tool call. */
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val session: String? = null,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL)
+    val folder: String? = null,
 )
 
 private val lineWriter = ObjectMapper().writerFor(object : TypeReference<List<StreamedLine>>() {})
@@ -148,7 +153,7 @@ internal fun streamLines(
             if (subscription.isOpen) keepAlive()
             continue
         }
-        val streamed = lines.map { StreamedLine(it.sequence, it.time.toString(), it.level, it.logger, it.environment, it.message, it.stackTrace, it.fields) }
+        val streamed = lines.map { StreamedLine(it.sequence, it.time.toString(), it.level, it.logger, it.environment, it.message, it.stackTrace, it.fields, it.session, it.folder) }
         send(lines.last().sequence, lineWriter.writeValueAsString(streamed))
     }
 }

@@ -246,6 +246,9 @@ internal const val STATUS_PAGE_STYLE = """
     .pill { font-size: .8em; padding: 0 .45rem; border-radius: 4px; background: var(--surface); color: var(--muted);
       white-space: nowrap; }
     .pill.write { background: var(--write-bg); color: var(--write); }
+    /* The log page takes the whole width of the window; the text above the list stays narrow enough to read. */
+    body.wide { max-width: none; }
+    body.wide .lead { max-width: 72rem; }
     .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: 1.5rem 0 .6rem; }
     .toolbar h2 { margin: 0; }
     .toolbar input[type=search] { margin-left: auto; }
@@ -314,6 +317,7 @@ internal const val STATUS_PAGE_STYLE = """
     details.multiselect { position: relative; }
     details.multiselect > summary { list-style: none; }
     details.multiselect > summary::-webkit-details-marker { display: none; }
+    details.multiselect .none { margin: .15rem 0; color: var(--muted); white-space: nowrap; }
     details.multiselect .choice { display: inline-block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     details.multiselect .panel { position: absolute; left: 0; top: calc(100% + .3rem); z-index: 1; min-width: 100%;
       max-height: 20rem; overflow: auto; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: 8px;
@@ -323,6 +327,7 @@ internal const val STATUS_PAGE_STYLE = """
     .log { --row: 28px; position: relative; border: 1px solid var(--border); border-radius: 8px; font-size: .9em; }
     .log-head, .log-row { display: grid; grid-template-columns: 7.5em 4.5em minmax(0, 1fr); gap: 0 .8rem; padding: 0 .7rem; align-items: center; }
     .log.with-environment .log-head, .log.with-environment .log-row { grid-template-columns: 7.5em 4.5em 12em minmax(0, 1fr); }
+    .log.with-environment.with-client .log-head, .log.with-environment.with-client .log-row { grid-template-columns: 7.5em 4.5em 12em 13em minmax(0, 1fr); }
     .log-head { padding-block: .45rem; border-bottom: 1px solid var(--border); color: var(--muted); font-weight: 600; }
     .log-viewport { height: max(16rem, calc(100vh - 16rem)); overflow-y: auto; }
     .log-rows { position: relative; }
@@ -335,7 +340,8 @@ internal const val STATUS_PAGE_STYLE = """
     .log-row:hover { background: var(--hover); }
     .log-row.selected { background: var(--surface); }
     .log-row .time { font-variant-numeric: tabular-nums; }
-    .log-row .time, .log-row .environment, .log-row .more { color: var(--muted); }
+    .log-row .time, .log-row .environment, .log-row .client, .log-row .more { color: var(--muted); }
+    .log-row .client .session { font-family: ui-monospace, monospace; font-size: .92em; }
     .log-row .level:not(.warn):not(.error) { padding: 0; background: none; }
     .log-row .more { margin-left: .6rem; font-size: .85em; }
     .log.raw .log-head { display: none; }
@@ -495,7 +501,7 @@ internal fun escape(value: String) = value
 
 /** The whole log, each line naming its environment when it has one; [kept] lines are kept now. */
 internal fun wholeLog(lines: Int, kept: Int) =
-    logView(environment = null, lines, kept, "Nothing has been logged since the hub started.")
+    logView(environment = null, lines, kept, "Nothing has been logged since the hub started.", withClient = true)
 
 /** The lines of [environment]; the page already says which environment it is. */
 internal fun environmentLog(environment: String, lines: Int, kept: Int) =
@@ -504,16 +510,18 @@ internal fun environmentLog(environment: String, lines: Int, kept: Int) =
 /**
  * The place for the log, which the script fills from the stream in data-stream: it starts with every line
  * the hub keeps, then brings each new one, and the script keeps as many as data-lines says, as the hub does.
+ * With [withClient], a column names the MCP session a tool call came from and the folder its client works in.
  * Only the rows in view are drawn, so tens of thousands of lines cost the browser no more than a screenful.
  * A line pointed at shows whole in a window over the list, with its class and its full time; a click keeps it
  * below the list, its stack trace included.
  */
-private fun logView(environment: String?, lines: Int, kept: Int, emptyText: String): String {
+private fun logView(environment: String?, lines: Int, kept: Int, emptyText: String, withClient: Boolean = false): String {
     val withEnvironment = environment == null
+    val classes = "log" + (if (withEnvironment) " with-environment" else "") + (if (withClient) " with-client" else "")
     return """
         <p class="note" id="log-empty"${if (kept == 0) "" else " hidden"}>$emptyText</p>
-        <div class="log${if (withEnvironment) " with-environment" else ""}" id="log" data-lines="$lines" data-stream="${escape(logStreamPath(environment))}"${if (kept == 0) " hidden" else ""}>
-          <div class="log-head"><span aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time <span class="order descending">$ARROW_DOWN_ICON</span><span class="order ascending">$ARROW_UP_ICON</span></button></span><span>Level</span>${if (withEnvironment) "<span>Environment</span>" else ""}<span>Message</span></div>
+        <div class="$classes" id="log" data-lines="$lines" data-stream="${escape(logStreamPath(environment))}"${if (kept == 0) " hidden" else ""}>
+          <div class="log-head"><span aria-sort="descending"><button type="button" class="sort log-sort" title="Newest first">Time <span class="order descending">$ARROW_DOWN_ICON</span><span class="order ascending">$ARROW_UP_ICON</span></button></span><span>Level</span>${if (withEnvironment) "<span>Environment</span>" else ""}${if (withClient) "<span>Client</span>" else ""}<span>Message</span></div>
           <button type="button" class="log-new" id="log-new" hidden></button>
           <div class="log-viewport" id="log-viewport" tabindex="0"><div class="log-rows" id="log-rows"></div></div>
         </div>
@@ -542,11 +550,13 @@ internal const val LOG_SCRIPT = """
     const logText = document.getElementById('log-filter');
     const logLevel = document.getElementById('log-level');
     const logEnvironment = document.getElementById('log-environment');
+    const logClient = document.getElementById('log-client');
     const rawSwitch = document.getElementById('log-raw-switch');
     const copyButton = document.getElementById('log-copy');
     const peek = document.getElementById('log-peek');
     const newButton = document.getElementById('log-new');
     const withEnvironment = log.classList.contains('with-environment');
+    const withClient = log.classList.contains('with-client');
     const rowHeight = parseFloat(getComputedStyle(log).getPropertyValue('--row'));
     const overscan = 10;
     const timeOfDay = new Intl.DateTimeFormat(undefined, {
@@ -564,9 +574,9 @@ internal const val LOG_SCRIPT = """
 
     function ticked(multiselect) {
       if (!multiselect) return [];
-      const values = [...multiselect.querySelectorAll('input:checked')].map(box => box.value);
-      multiselect.querySelector('.choice').textContent = values.length === 0 ? 'All' : values.join(', ');
-      return values;
+      const boxes = [...multiselect.querySelectorAll('input:checked')];
+      multiselect.querySelector('.choice').textContent = boxes.length === 0 ? 'All' : boxes.map(box => box.dataset.label ?? box.value).join(', ');
+      return boxes.map(box => box.value);
     }
     document.addEventListener('click', event => {
       for (const multiselect of document.querySelectorAll('details.multiselect[open]')) {
@@ -574,19 +584,44 @@ internal const val LOG_SCRIPT = """
       }
     });
     function consoleLine(entry) {
-      return entry.time + ' ' + entry.level.padStart(5) + (entry.environment ? ' [' + entry.environment + ']' : '') + ' '
-        + entry.logger + ' : ' + entry.message;
+      return entry.time + ' ' + entry.level.padStart(5) + (entry.environment ? ' [' + entry.environment + ']' : '')
+        + (entry.session ? ' [' + entry.session + ']' : '') + ' ' + entry.logger + ' : ' + entry.message;
+    }
+    // The folder's last part, such as shop for D:/work/shop.
+    const lastPart = folder => folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder;
+    const clientLabel = entry => entry.session ? (entry.folder ? lastPart(entry.folder) + ' · ' : '') + entry.session : '';
+    // Every session seen gets a box in the Client filter, named after its folder once a line says it.
+    const clientBoxes = new Map();
+    function knowClient(entry) {
+      if (!logClient || !entry.session) return;
+      let box = clientBoxes.get(entry.session);
+      if (!box) {
+        const label = document.createElement('label');
+        box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = entry.session;
+        label.append(box, ' ', document.createElement('span'));
+        logClient.querySelector('.panel').append(label);
+        clientBoxes.set(entry.session, box);
+      } else if (!entry.folder || box.dataset.folder) {
+        return;
+      }
+      if (entry.folder) box.dataset.folder = entry.folder;
+      box.dataset.label = clientLabel(entry);
+      box.nextElementSibling.textContent = box.dataset.label;
+      logClient.querySelector('.none')?.remove();
     }
     function wholeLine(entry) {
       return consoleLine(entry) + (entry.stackTrace ? '\n' + entry.stackTrace : '');
     }
     function readFilters() {
-      filters = { text: logText.value.trim().toLowerCase(), levels: ticked(logLevel), environments: ticked(logEnvironment) };
+      filters = { text: logText.value.trim().toLowerCase(), levels: ticked(logLevel), environments: ticked(logEnvironment), clients: ticked(logClient) };
     }
     function passes(entry) {
       return (filters.text === '' || entry.search.includes(filters.text))
         && (filters.levels.length === 0 || filters.levels.includes(entry.level))
-        && (filters.environments.length === 0 || filters.environments.includes(entry.environment ?? ''));
+        && (filters.environments.length === 0 || filters.environments.includes(entry.environment ?? ''))
+        && (filters.clients.length === 0 || filters.clients.includes(entry.session ?? ''));
     }
 
     // The view keeps the lines oldest first; the order only decides which of them a row in view shows.
@@ -700,6 +735,11 @@ internal const val LOG_SCRIPT = """
       level.append(cell('level ' + entry.level.toLowerCase(), entry.level));
       row.append(level);
       if (withEnvironment) row.append(cell('environment', entry.environment ?? ''));
+      if (withClient) {
+        const client = cell('client', entry.folder && entry.session ? lastPart(entry.folder) + ' · ' : '');
+        if (entry.session) client.append(cell('session', entry.session));
+        row.append(client);
+      }
       const message = cell('message', '');
       message.append(messageParts(entry, false));
       if (entry.stackTrace) message.append(cell('more', 'stack trace'));
@@ -767,6 +807,9 @@ internal const val LOG_SCRIPT = """
       detailRow(list, 'Time', fullTime.format(new Date(entry.time)));
       detailRow(list, 'Level', entry.level);
       if (entry.environment) detailRow(list, 'Environment', entry.environment);
+      if (entry.fields?.client) detailRow(list, 'Client', entry.fields.client);
+      if (entry.folder) detailRow(list, 'Folder', entry.folder);
+      if (entry.session) detailRow(list, 'Session', entry.session);
       detailRow(list, 'Class', entry.logger);
       detailRow(list, 'Message', messageParts(entry, true), 'message');
       const hint = document.createElement('p');
@@ -805,7 +848,7 @@ internal const val LOG_SCRIPT = """
       countUnseen(0);
       redraw();
     }
-    for (const control of [logText, logLevel, logEnvironment]) control?.addEventListener('input', refilter);
+    for (const control of [logText, logLevel, logEnvironment, logClient]) control?.addEventListener('input', refilter);
     log.querySelector('button.log-sort').addEventListener('click', () => {
       oldestFirst = !oldestFirst;
       localStorage.setItem('mcp-hub.log-oldest-first', oldestFirst);
@@ -868,7 +911,9 @@ internal const val LOG_SCRIPT = """
         for (const entry of arrived) {
           if (entry.sequence <= lastSequence) continue;
           lastSequence = entry.sequence;
-          entry.search = wholeLine(entry).toLowerCase();
+          // The folder and the client are searched too, though the console line leaves them out.
+          entry.search = [wholeLine(entry), entry.folder, entry.fields?.client].filter(Boolean).join(' ').toLowerCase();
+          knowClient(entry);
           entries.push(entry);
           if (passes(entry)) {
             view.push(entry);

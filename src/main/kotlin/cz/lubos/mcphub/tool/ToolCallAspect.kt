@@ -39,13 +39,14 @@ class ToolCallAspect {
 
         val arguments = namedArguments(joinPoint)
         val described = shorten(arguments.entries.joinToString(", ") { (name, value) -> "$name=$value" }, LINE_CHARACTERS)
-        logger.atInfo().callFields(CALL, call, toolName).addKeyValue("arguments", ARGUMENT_WRITER.writeValueAsString(arguments))
+        val caller = CurrentToolCaller.get()
+        logger.atInfo().callFields(CALL, call, toolName, caller).addKeyValue("arguments", ARGUMENT_WRITER.writeValueAsString(arguments))
             .log("#{} → {}({})", call, toolName, described)
         try {
             val result = joinPoint.proceed()
             val milliseconds = elapsed(startedAt)
             val answer = describeResult(result)
-            logger.atInfo().callFields(RESULT, call, toolName).addKeyValue("milliseconds", milliseconds).addKeyValue("result", answer)
+            logger.atInfo().callFields(RESULT, call, toolName, caller).addKeyValue("milliseconds", milliseconds).addKeyValue("result", answer)
                 .log("#{} ← {} ok in {} ms, {}", call, toolName, milliseconds, answer)
             return result
         } catch (failure: Throwable) {
@@ -53,7 +54,7 @@ class ToolCallAspect {
             // answer carries the detail anyway.
             val milliseconds = elapsed(startedAt)
             val error = failure.message?.lineSequence()?.firstOrNull() ?: failure.javaClass.simpleName
-            logger.atWarn().callFields(FAILURE, call, toolName).addKeyValue("milliseconds", milliseconds).addKeyValue("error", error)
+            logger.atWarn().callFields(FAILURE, call, toolName, caller).addKeyValue("milliseconds", milliseconds).addKeyValue("error", error)
                 .log("#{} ✗ {} failed in {} ms: {}", call, toolName, milliseconds, error)
             throw reportable(failure)
         }
@@ -80,9 +81,15 @@ class ToolCallAspect {
     private fun describeFailure(failure: Throwable): String =
         failure.message?.takeIf { it.isNotBlank() } ?: "${failure.javaClass.simpleName} with no message"
 
-    /** The status pages show a call's lines from these, not from the message. */
-    private fun LoggingEventBuilder.callFields(kind: String, call: Long, toolName: String) =
+    /**
+     * The status pages show a call's lines from these, not from the message. The session and folder of the caller
+     * are in the MDC already; the client's name is added when the client gave one.
+     */
+    private fun LoggingEventBuilder.callFields(kind: String, call: Long, toolName: String, caller: ToolCaller?): LoggingEventBuilder {
         addKeyValue(KIND, kind).addKeyValue("call", call).addKeyValue("tool", toolName)
+        caller?.client?.let { addKeyValue("client", it) }
+        return this
+    }
 
     private fun toolName(joinPoint: ProceedingJoinPoint): String {
         val method = (joinPoint.signature as MethodSignature).method

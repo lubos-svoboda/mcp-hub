@@ -35,6 +35,21 @@ class RecentLogAppenderTest {
     }
 
     @Test
+    fun `a line of a tool call keeps the session and folder in the MDC, and a line outside one has none`() {
+        taggedWithSession("7f3a2b9e", "D:/work/shop") {
+            logger("cz.lubos.mcphub.tool.ToolCallAspect").info("#7 → run_sql_query")
+        }
+        logger("cz.lubos.mcphub.McpHubApplication").info("Started")
+
+        val (started, call) = recentLog.all()
+        assertThat(call.session).isEqualTo("7f3a2b9e")
+        assertThat(call.folder).isEqualTo("D:/work/shop")
+        assertThat(started.session).isNull()
+        assertThat(started.folder).isNull()
+        assertThat(MDC.get(SESSION_MDC_KEY)).isNull()
+    }
+
+    @Test
     fun `the key-value pairs of a line are its fields`() {
         logger("cz.lubos.mcphub.tool.ToolCallAspect").atInfo().addKeyValue("kind", "result").addKeyValue("milliseconds", 6L)
             .log("#7 ← run_sql_query ok in 6 ms")

@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-11
+
+### Added
+
+- The log says who sent a tool call. Every MCP client is logged as it connects, with its name,
+  version, protocol and capabilities and the whole ID of its session, and with the folder it works
+  in once the hub knows it, from the roots it asks the client for once per session. Every line of a
+  tool call carries the session in the MDC, which the console shows shortened after the
+  environment, `[ORACLE_SALES_DB] [29eeddb4]`, and the folder, which only the log page shows. There
+  a *Client* column names both, a *Client* filter ticks sessions, and pointing at a line shows the
+  client too. A client without roots, or one that answers late or not at all, only leaves the folder
+  out. Tools keep their parameters.
+
+### Changed
+
+- The log page takes the whole width of the window.
+
 ## [1.1.1] - 2026-12-10
 
 ### Changed
@@ -303,7 +320,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v0.9.0...v1.0.0

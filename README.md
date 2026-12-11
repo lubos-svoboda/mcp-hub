@@ -686,7 +686,7 @@ why.
 |---|---|
 | <http://127.0.0.1:8282/status> | The running version, which opens when it was released or built, since when the hub runs, the configuration file it was started with, the state of the release check and links to the release notes and GitHub; when GitHub has a newer release, the version turns into its announcement. When the environments were last checked, next to *Log* and *Check now*. Every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. Below them one folding section per kind of environment, databases first, each saying how many of its environments are down; a row shows an environment's state, since when it holds, access mode and last error. The filter above the sections searches names and descriptions, two buttons next to it fold or unfold every section, and a column header sorts its section; the filter, the sort and the folded sections are remembered by the browser. *Check now* checks every environment at once and the button in a row one of them. The browser tab's icon is the hub's mark, red while any environment is down. `/` redirects here. |
 | <http://127.0.0.1:8282/status.json> | The same as JSON, for scripts and monitoring. |
-| `/status/log` | Every line of the [log](#logging) the hub keeps, newest first, one row each: time with milliseconds, level, environment and message, warnings and errors in their colour. A tool call shows its number, tool, arguments and how long it took, a probe the state as a badge, a write marked as one. Pointing at a line shows it whole with its class and full date; a click keeps it below the list, its stack trace included. Scrolled away from the newest, a button says how many new lines came. Filters by text and by any number of levels and environments ticked; a click on *Time* turns the order. *Raw* shows the lines as the console writes them, and *Copy* copies the lines the filters leave, each stack trace whole; the browser remembers the order and *Raw*. A new line shows up as soon as it is logged. |
+| `/status/log` | Taking the whole width of the window, every line of the [log](#logging) the hub keeps, newest first, one row each: time with milliseconds, level, environment and message, warnings and errors in their colour. A *Client* column names the folder and session a tool call came from. A tool call shows its number, tool, arguments and how long it took, a probe the state as a badge, a write marked as one. Pointing at a line shows it whole with its class and full date, and for a tool call the client, its folder and session; a click keeps it below the list, its stack trace included. Scrolled away from the newest, a button says how many new lines came. Filters by text and by any number of levels, environments and clients ticked; a click on *Time* turns the order. *Raw* shows the lines as the console writes them, and *Copy* copies the lines the filters leave, each stack trace whole; the browser remembers the order and *Raw*. A new line shows up as soon as it is logged. |
 | `/status/environment/<name>` | Opened by a click on an environment's row: its state, type, description, access (for Jira the writable projects), pool usage, Entra account and last error, and a button that checks it. Below them two tabs. *Tools* lists every tool a client can use on the environment, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. A filter searches the tools, and writing tools on a read-only environment are marked unavailable. *Log* shows the environment's own lines of the log as the log page does, with a text filter, the order by *Time*, *Raw* and *Copy*; `#log` at the end of the address opens it. |
 
 ![Detail of the read-only PostgreSQL environment POSTGRES_CATALOG_DB: up, its type, access, since when and pool usage, then its tools, the writing one marked unavailable, and run_sql_query opened to its description and parameters](docs/environment-detail.png)
@@ -740,21 +740,36 @@ Entra environments are not affected: a refused token asks for a new sign-in inst
 ## Logging
 
 The log is where the server is watched from, so every tool call leaves two lines, numbered to
-tie them together when sessions interleave:
+tie them together when sessions interleave. The first names the arguments:
 
 ```
-#7 → run_sql_query(ORACLE_SALES_DB, select id, amount from orders where id = 1)
+#7 → run_sql_query(sql=select id, amount from orders where id = 1)
 #7 ← run_sql_query ok in 42 ms, 1 row(s)
-#8 → execute_write_statement(POSTGRES_LOCAL_DB, update products set price = 10 where id = 3)
+#8 → execute_write_statement(sql=update products set price = 10 where id = 3)
 #8 ✗ execute_write_statement failed in 3 ms: ERROR: relation "products" does not exist
 ```
 
-Each line logged during a tool call names the environment the tool works on after the
-application's name, so a call's lines can be picked out by environment as well. The logger
-shows as its class alone:
+Every MCP client is logged as it connects, with what it says about itself and the whole ID of its
+session, and once the hub knows it, with the folder it works in:
 
 ```
-2026-12-07T09:12:03.418Z  INFO 1 --- [mcphub] [ORACLE_SALES_DB] [    virtual-901] ToolCallAspect       : #7 → run_sql_query(…)
+MCP session 29eeddb4-4ece-4cd1-9c26-cc4fdef2897e connected: Claude Code 2.1.341 (claude-code), protocol 2025-11-25, capabilities: roots, elicitation
+MCP session 29eeddb4-4ece-4cd1-9c26-cc4fdef2897e works in D:/work/shop
+```
+
+The folder is the first of the roots the client says it works in. The hub asks for them at the
+session's first tool call, and only of a client that says it has them, as Claude Code does; a
+client that does not answer within a second has its first call logged without the folder and its
+later calls with it.
+
+Each line logged during a tool call names the environment the tool works on after the
+application's name, and after it the session the call came from, its ID shortened, so a call's
+lines can be picked out by environment or by session and tied to the line logged when the session
+connected. The folder of the session is in the MDC as well, for the log page, but the console
+leaves it out. The logger shows as its class alone:
+
+```
+2026-12-07T09:12:03.418Z  INFO 1 --- [mcphub] [ORACLE_SALES_DB] [29eeddb4] [    virtual-901] ToolCallAspect       : #7 → run_sql_query(…)
 ```
 
 The probe's lines name the environment it checks the same way. Lines of the connection pool carry
