@@ -48,7 +48,7 @@ open class EnvironmentTools {
 class ToolCallAspectTest {
 
     private val tools = AspectJProxyFactory(FailingTools())
-        .apply { addAspect(ToolCallAspect()) }
+        .apply { addAspect(ToolCallAspect(ToolCallLog())) }
         .getProxy<FailingTools>()
 
     @Test
@@ -67,7 +67,7 @@ class ToolCallAspectTest {
     }
 
     private val environmentTools = AspectJProxyFactory(EnvironmentTools())
-        .apply { addAspect(ToolCallAspect()) }
+        .apply { addAspect(ToolCallAspect(ToolCallLog())) }
         .getProxy<EnvironmentTools>()
 
     /** The log pattern shows it as [ORACLE_REGV_DB], so the lines of one call say where it went. */
@@ -83,13 +83,13 @@ class ToolCallAspectTest {
     /** The environment tags the line already, so the arguments leave it out. */
     @Test
     fun `a call is logged with its arguments by name`() {
-        val aspectLogger = LoggerFactory.getLogger(ToolCallAspect::class.java) as Logger
+        val callLogger = LoggerFactory.getLogger(ToolCallLog::class.java) as Logger
         val lines = ListAppender<ILoggingEvent>().apply { start() }
-        aspectLogger.addAppender(lines)
+        callLogger.addAppender(lines)
         try {
             environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB")
         } finally {
-            aspectLogger.detachAppender(lines)
+            callLogger.detachAppender(lines)
         }
 
         assertTrue(lines.list.first().formattedMessage.endsWith(" → environment_tool(statement=select 1 from dual)"))
@@ -98,14 +98,14 @@ class ToolCallAspectTest {
     /** The status pages show the parts of a call's lines from these, not from the message. */
     @Test
     fun `the log lines of a call carry its parts as key-value pairs`() {
-        val aspectLogger = LoggerFactory.getLogger(ToolCallAspect::class.java) as Logger
+        val callLogger = LoggerFactory.getLogger(ToolCallLog::class.java) as Logger
         val lines = ListAppender<ILoggingEvent>().apply { start() }
-        aspectLogger.addAppender(lines)
+        callLogger.addAppender(lines)
         try {
             environmentTools.environmentTool("select  1\nfrom dual", "ORACLE_REGV_DB")
             assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
         } finally {
-            aspectLogger.detachAppender(lines)
+            callLogger.detachAppender(lines)
         }
 
         val fields = lines.list.map { event -> event.keyValuePairs.associate { it.key to it.value.toString() } - "milliseconds" }
@@ -126,15 +126,15 @@ class ToolCallAspectTest {
     /** The session and folder are in the MDC already; a call's lines add the client's name, when it gave one. */
     @Test
     fun `the log lines of a call name the client, and the console line stays as it was`() {
-        val aspectLogger = LoggerFactory.getLogger(ToolCallAspect::class.java) as Logger
+        val callLogger = LoggerFactory.getLogger(ToolCallLog::class.java) as Logger
         val lines = ListAppender<ILoggingEvent>().apply { start() }
-        aspectLogger.addAppender(lines)
+        callLogger.addAppender(lines)
         val caller = ToolCaller("a3f9c2e1-7c4d-4f0e", "Claude Code 2.1.341", "D:/work/shop")
         try {
             CurrentToolCaller.with(caller) { environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB") }
             CurrentToolCaller.with(ToolCaller("b7d0e4aa-0000", null, null)) { environmentTools.hubTool("select 2 from dual") }
         } finally {
-            aspectLogger.detachAppender(lines)
+            callLogger.detachAppender(lines)
         }
 
         assertTrue(lines.list[0].formattedMessage.endsWith(" → environment_tool(statement=select 1 from dual)"))

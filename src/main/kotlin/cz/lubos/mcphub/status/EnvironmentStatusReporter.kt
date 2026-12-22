@@ -7,6 +7,7 @@ import cz.lubos.mcphub.entra.EntraAccount
 import cz.lubos.mcphub.entra.EntraAccountRegistry
 import cz.lubos.mcphub.entra.EntraAccountState
 import cz.lubos.mcphub.entra.PgpassExport
+import cz.lubos.mcphub.mcp.RemoteMcpServer
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
 import cz.lubos.mcphub.target.ProbeTarget
@@ -28,6 +29,8 @@ data class EnvironmentView(
     val entra: EntraAccountView?,
     /** Present once the database refused the credentials and the hub stopped signing in. */
     val credentialRefusal: CredentialRefusalView?,
+    /** What an MCP server tells its clients about using its tools; null for every other type. */
+    val instructions: String?,
 )
 
 data class CredentialRefusalView(
@@ -88,6 +91,7 @@ class EnvironmentStatusReporter(
             credentialRefusal = target.credentialRefusal()?.let { refusal ->
                 CredentialRefusalView(refusal.refusedAt.toString(), refusal.reason)
             },
+            instructions = (target as? RemoteMcpServer)?.instructions,
         )
     }
 

@@ -56,6 +56,7 @@ internal val KIND_ORDER = listOf(
     EnvironmentType.HARBOR,
     EnvironmentType.ARTIFACTORY,
     EnvironmentType.JIRA,
+    EnvironmentType.MCP,
 )
 
 internal fun typeLabel(type: EnvironmentType) = when (type) {
@@ -66,6 +67,7 @@ internal fun typeLabel(type: EnvironmentType) = when (type) {
     EnvironmentType.HARBOR -> "Harbor"
     EnvironmentType.ARTIFACTORY -> "JFrog Artifactory"
     EnvironmentType.JIRA -> "Jira"
+    EnvironmentType.MCP -> "MCP server"
 }
 
 internal fun stateBadge(state: ConnectionState) = when (state) {

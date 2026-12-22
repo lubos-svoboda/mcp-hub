@@ -5,7 +5,7 @@
         Spring Boot's console line with two changes: the logger shows as its class alone instead of
         its whole package, and a line logged during a tool call carries the environment the tool works
         on, as [ORACLE_REGV_DB] after [mcphub], and the MCP session the call came from, its ID shortened,
-        as [7f3a2b9e]. ToolCallAspect and ToolCallerWiring put them into the MDC; other lines leave the
+        as [7f3a2b9e]. ToolCallAspect, RemoteToolPublisher and ToolCallerWiring put them into the MDC; other lines leave the
         brackets out. The session's brackets come from %replace in a %clr of its own: a second
         bracketed part inside the first %clr is printed as plain text. The MDC also holds the folder of the session, which only the log page shows. Set before the include, because Spring Boot keeps a pattern already set.
     -->

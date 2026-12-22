@@ -76,6 +76,17 @@ mcp-hub:
     #   read-only: false
     #   projects: [SHOP]
 
+    # Another MCP server, whose tools the hub publishes as notes_<tool>. Read-only publishes only the
+    # tools the server marks as reading; see the README.
+    # NOTES:
+    #   type: MCP
+    #   description: >-
+    #     Team notes. Use it to find and edit notes.
+    #   url: https://notes.example.internal/mcp
+    #   headers:
+    #     X-Api-Key: ${NOTES_API_KEY}
+    #   read-only: true
+
     # A database on Azure reached with your own Microsoft Entra ID sign-in instead of a password.
     # Sign in on the status page; the server renews the token on its own. See the README.
     # AZURE_REPORTING_DB:

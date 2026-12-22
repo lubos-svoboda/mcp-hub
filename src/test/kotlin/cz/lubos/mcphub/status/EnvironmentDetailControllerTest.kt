@@ -8,7 +8,9 @@ import cz.lubos.mcphub.entra.PgpassExport
 import cz.lubos.mcphub.jira.JiraRegistry
 import cz.lubos.mcphub.logging.RecentLog
 import cz.lubos.mcphub.support.FakeEntraTokenClient
+import cz.lubos.mcphub.support.FakeMcpServer
 import cz.lubos.mcphub.support.MutableClock
+import cz.lubos.mcphub.support.PublishedRemoteTools
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.tool.ToolCatalog
 import org.assertj.core.api.Assertions.assertThat
@@ -38,8 +40,9 @@ class EnvironmentDetailControllerTest {
     private val clock = MutableClock()
     private val accounts = EntraAccountRegistry(hubProperties, { FakeEntraTokenClient(clock) }, clock)
     private val jiraRegistry = JiraRegistry(hubProperties)
-    private val probe = ConnectionProbe(listOf(jiraRegistry), hubProperties)
-    private val reporter = EnvironmentStatusReporter(listOf(jiraRegistry), probe, accounts, PgpassExport(hubProperties, accounts))
+    private val remoteTools = PublishedRemoteTools(hubProperties)
+    private val probe = ConnectionProbe(listOf(jiraRegistry, remoteTools.registry), hubProperties)
+    private val reporter = EnvironmentStatusReporter(listOf(jiraRegistry, remoteTools.registry), probe, accounts, PgpassExport(hubProperties, accounts))
     private val toolCatalog = ToolCatalog(
         AnnotationConfigApplicationContext().apply {
             ClassPathBeanDefinitionScanner(this).apply { beanDefinitionDefaults.isLazyInit = true }.scan("cz.lubos.mcphub.tool")
@@ -47,7 +50,7 @@ class EnvironmentDetailControllerTest {
         },
     )
     private val recentLog = RecentLog(hubProperties.log)
-    private val controller = EnvironmentDetailController(reporter, toolCatalog, jiraRegistry, probe, recentLog, hubProperties)
+    private val controller = EnvironmentDetailController(reporter, toolCatalog, remoteTools.publisher, jiraRegistry, probe, recentLog, hubProperties)
 
     /** The tab counts the lines kept of its environment; the script fills the list from the stream of that environment. */
     @Test
@@ -109,6 +112,28 @@ class EnvironmentDetailControllerTest {
         val writingTools = toolCatalog.toolsFor(EnvironmentType.JIRA).count { !it.readOnly }
         assertThat(page.split("""<details class="tool unavailable" """)).hasSize(1 + writingTools)
         assertThat(writingTools).isEqualTo(9)
+    }
+
+    /** An MCP server brings its own tools, so they come from it and not from the hub's list for the type. */
+    @Test
+    fun `the detail of an MCP server lists what that server offers`() {
+        FakeMcpServer(FakeMcpServer.tool("find_note", onlyReads = true), FakeMcpServer.tool("create_note")).use { notes ->
+            val notesProperties = HubProperties(environments = mapOf("NOTES" to notes.environment()))
+            PublishedRemoteTools(notesProperties).use { remoteTools ->
+                val notesProbe = ConnectionProbe(listOf(remoteTools.registry), notesProperties).apply { probeAll() }
+                val notesReporter = EnvironmentStatusReporter(listOf(remoteTools.registry), notesProbe, accounts, PgpassExport(notesProperties, accounts))
+
+                val page = EnvironmentDetailController(notesReporter, toolCatalog, remoteTools.publisher, jiraRegistry, notesProbe, recentLog, notesProperties)
+                    .environmentPage("NOTES")
+
+                assertThat(page)
+                    .contains("MCP server", "/logos/mcp.svg", "1 read · 1 write")
+                    .contains("<summary><code>notes_find_note</code>", "<summary><code>notes_create_note</code>")
+                    .contains("<tr><td><code>text</code></td><td>yes</td><td>Words of the note")
+                    .contains("Not available: the environment is read-only.")
+                    .doesNotContain(FakeMcpServer.API_KEY)
+            }
+        }
     }
 
     /** Check now on the detail asks to come back to it instead of to the overview. */

@@ -4,6 +4,7 @@ import cz.lubos.mcphub.config.EnvironmentType
 import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.jira.JiraRegistry
 import cz.lubos.mcphub.logging.RecentLog
+import cz.lubos.mcphub.mcp.RemoteToolPublisher
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.tool.ToolCatalog
 import cz.lubos.mcphub.tool.ToolDescription
@@ -19,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException
 class EnvironmentDetailController(
     private val environmentStatusReporter: EnvironmentStatusReporter,
     private val toolCatalog: ToolCatalog,
+    private val remoteToolPublisher: RemoteToolPublisher,
     private val jiraRegistry: JiraRegistry,
     private val connectionProbe: ConnectionProbe,
     private val recentLog: RecentLog,
@@ -29,7 +31,7 @@ class EnvironmentDetailController(
     fun environmentPage(@PathVariable environmentName: String): String {
         val view = environmentStatusReporter.report().firstOrNull { it.name == environmentName }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "No environment $environmentName")
-        val tools = toolCatalog.toolsFor(view.type)
+        val tools = toolsOf(view)
         val everywhere = toolCatalog.toolsForEveryEnvironment()
         val reloadSeconds = reloadSeconds(connectionProbe)
         val logLines = recentLog.count(view.name)
@@ -78,6 +80,10 @@ class EnvironmentDetailController(
             </html>
         """.trimIndent()
     }
+
+    /** The tools of an MCP server are its own; every other environment shares those of its type. */
+    private fun toolsOf(view: EnvironmentView): List<ToolDescription> =
+        if (view.type == EnvironmentType.MCP) remoteToolPublisher.toolsOf(view.name) else toolCatalog.toolsFor(view.type)
 
     private fun facts(view: EnvironmentView): List<Pair<String, String>> = listOfNotNull(
         "Type" to "${logo(view.type)}${typeLabel(view.type)}",

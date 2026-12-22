@@ -56,7 +56,7 @@ class CatalogReader(
             EnvironmentType.POSTGRESQL -> postgresCatalog
             EnvironmentType.MSSQL -> mssqlCatalog
             // Unreachable: only database environments become a DatabaseEnvironment at all.
-            EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA ->
+            EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA, EnvironmentType.MCP ->
                 error("${environment.name} is a ${environment.settings.type} instance and has no SQL catalog.")
         }
 }

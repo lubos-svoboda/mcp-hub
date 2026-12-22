@@ -6,7 +6,7 @@
 One long-running [MCP](https://modelcontextprotocol.io) server that gives AI assistants access
 to several Oracle, PostgreSQL and SQL Server databases, Grafana instances, Harbor registries, JFrog
 Artifactory instances and Jira Cloud sites through a
-single set of tools,
+single set of tools, and passes on the tools of other MCP servers,
 shared by every client session on the machine.
 
 ## Features
@@ -16,10 +16,11 @@ shared by every client session on the machine.
   one.
 - **Shared by every session.** The server speaks streamable HTTP, so every editor window and
   every assistant session on the machine uses the same process and the same connections.
-- **Six kinds of environment:** Oracle, PostgreSQL, Grafana (logs from Loki and the Grafana HTTP
-  API), Harbor (image versions, their tags and scan results), JFrog Artifactory (image tags,
-  Maven versions and AQL searches) and Jira Cloud (a whole issue in one call, JQL searches,
-  comments, edits, transitions, links, worklogs and attachments), all configured in one list.
+- **Eight kinds of environment:** Oracle, PostgreSQL, SQL Server, Grafana (logs from Loki and the
+  Grafana HTTP API), Harbor (image versions, their tags and scan results), JFrog Artifactory (image
+  tags, Maven versions and AQL searches), Jira Cloud (a whole issue in one call, JQL searches,
+  comments, edits, transitions, links, worklogs and attachments) and other MCP servers, whose tools
+  the hub publishes among its own, all configured in one list.
 - **Microsoft Entra ID sign-in for Azure Database for PostgreSQL.** Sign in once on the status
   page; the server renews the access token on its own, so no connection drops when a token
   expires and nothing needs reconnecting.
@@ -107,9 +108,9 @@ mcp-hub:
 
 | Property | Required | Purpose |
 |---|---|---|
-| `type` | yes | `ORACLE`, `POSTGRESQL`, `MSSQL`, `GRAFANA`, `HARBOR`, `ARTIFACTORY` or `JIRA`. Selects how the environment is reached. |
+| `type` | yes | `ORACLE`, `POSTGRESQL`, `MSSQL`, `GRAFANA`, `HARBOR`, `ARTIFACTORY`, `JIRA` or `MCP`. Selects how the environment is reached. |
 | `description` | yes | Shown to the assistant by `list_environments`. See [writing a description](#writing-a-description). |
-| `url` | yes | JDBC URL of a database, or base address of a Grafana instance, a Harbor registry, an Artifactory or a Jira site. |
+| `url` | yes | JDBC URL of a database, or base address of a Grafana instance, a Harbor registry, an Artifactory or a Jira site, or the whole address of an MCP server's endpoint. |
 | `read-only` | no | `true` by default. Only `false` lets the writing tools change anything. |
 | `authentication` | no | `PASSWORD` by default. `ENTRA` signs a PostgreSQL environment in with Microsoft Entra ID; see [Microsoft Entra ID](#microsoft-entra-id). |
 | `entra-account` | with `ENTRA` | The entry under `mcp-hub.entra-accounts` to sign in with. |
@@ -509,6 +510,47 @@ mcp-hub:
 - `upload_jira_attachment` takes a file anywhere in the folder and deletes it once Jira holds it;
   a failed upload leaves it in place. A path leading out of the folder, a link included, is refused.
 
+### MCP
+
+Another MCP server that speaks streamable HTTP. The hub connects to it as a client, publishes its
+tools among its own and passes the calls on, so clients need one connection and one address:
+
+```yaml
+NOTES:
+  type: MCP
+  description: Team notes. Use it to find and edit notes.
+  url: https://notes.example.internal/mcp
+  headers:
+    X-Api-Key: ${NOTES_API_KEY}
+  read-only: true
+```
+
+```
+client ── notes_find_note ──► hub ── find_note ──► NOTES server
+```
+
+- `url` is the whole address of the server's MCP endpoint, its path included.
+- `headers` is optional: what the server asks its clients for, sent with every request. The server
+  decides the names, so it can be a key as above or `Authorization: Bearer ${TOKEN}`. The values never
+  appear in the log, in an error or on the status page. `username`, `password`, `token`, `schema`,
+  `project` and `projects` stop the start. `ca-file` works as for Grafana, and redirects are not
+  followed.
+- A tool is published under the environment's name in lower case, an underscore and its own name,
+  with its description, parameters and hints. A tool whose name is taken or not valid, or whose schema
+  is not valid, is left out, and the environment's note on the status page says why.
+- `read-only: true`, the default, publishes only the tools the server marks with `readOnlyHint: true`.
+  One without the hint counts as writing. `read-only: false` publishes all of them.
+- The tools are read again on every check of the environment, so a server may start after the hub, and
+  connected clients are told when its tools change. While the server cannot be reached its tools stay
+  published and a call fails with the reason.
+- The hub never repeats a call. When an answer does not come within `socket-read-timeout-seconds`, the
+  error says that the change may have been made all the same. `max-response-characters` cuts the text
+  of an answer.
+- `list_environments` passes on the instructions the server gives its clients, as `instructions`.
+
+Only tools are passed on, not resources or prompts. A server that starts over `stdio`, or one that
+wants a sign-in through OAuth, cannot be used, and the server sees the hub, not the client behind it.
+
 ### Limits and pool sizing
 
 Every value below has a built-in default. Override it for all environments under
@@ -537,7 +579,7 @@ mcp-hub:
 | `default-format` | `json` | Format of a query answer unless the call asks for another with `format`; `toon` for the compact one. |
 | `max-source-lines` | 1000 | Lines of stored program source per call. |
 | `connect-timeout-seconds` | 10 | Gives up on an unreachable host instead of waiting for the operating system. |
-| `socket-read-timeout-seconds` | 120 | Gives up when a connected server stops answering. For Grafana, the request timeout. |
+| `socket-read-timeout-seconds` | 120 | Gives up when a connected server stops answering. For Grafana and an MCP server, the request timeout. |
 | `pool.maximum-size` | 5 | Connections per database. |
 | `pool.minimum-idle` | 1 | Connections kept open and ready. |
 | `pool.keepalive-seconds` | 120 | How often an idle connection is exercised. |
@@ -593,6 +635,7 @@ A few settings apply to the whole server and sit directly under `mcp-hub`:
 | `upload_jira_attachment` | writable Jira | Attaches a file from the attachment folder and deletes it there. |
 | `delete_jira_attachment` | writable Jira | Deletes an attachment. |
 | `jira_api_write` | writable Jira | Changes anything else through the Jira REST API. |
+| `<environment>_<tool>` | MCP | A tool of another MCP server; see [MCP](#mcp). |
 
 Each tool carries the MCP hints `readOnlyHint` and `destructiveHint`, so a client can ask for
 confirmation before a writing tool runs.
@@ -687,7 +730,7 @@ why.
 | <http://127.0.0.1:8282/status> | The running version, which opens when it was released or built, since when the hub runs, the configuration file it was started with, the state of the release check and links to the release notes and GitHub; when GitHub has a newer release, the version turns into its announcement. When the environments were last checked, next to *Log* and *Check now*. Every Entra account with its state, user, token expiry, last refresh, last error and password file, with a button to sign in or out. Below them one folding section per kind of environment, databases first, each saying how many of its environments are down; a row shows an environment's state, since when it holds, access mode and last error. The filter above the sections searches names and descriptions, two buttons next to it fold or unfold every section, and a column header sorts its section; the filter, the sort and the folded sections are remembered by the browser. *Check now* checks every environment at once and the button in a row one of them. The browser tab's icon is the hub's mark, red while any environment is down. `/` redirects here. |
 | <http://127.0.0.1:8282/status.json> | The same as JSON, for scripts and monitoring. |
 | `/status/log` | Taking the whole width of the window, every line of the [log](#logging) the hub keeps, newest first, one row each: time with milliseconds, level, environment and message, warnings and errors in their colour. A *Client* column names the folder and session a tool call came from. A tool call shows its number, tool, arguments and how long it took, a probe the state as a badge, a write marked as one. Pointing at a line shows it whole with its class and full date, and for a tool call the client, its folder and session; a click keeps it below the list, its stack trace included. Scrolled away from the newest, a button says how many new lines came. Filters by text and by any number of levels, environments and clients ticked; a click on *Time* turns the order. *Raw* shows the lines as the console writes them, and *Copy* copies the lines the filters leave, each stack trace whole; the browser remembers the order and *Raw*. A new line shows up as soon as it is logged. |
-| `/status/environment/<name>` | Opened by a click on an environment's row: its state, type, description, access (for Jira the writable projects), pool usage, Entra account and last error, and a button that checks it. Below them two tabs. *Tools* lists every tool a client can use on the environment, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. A filter searches the tools, and writing tools on a read-only environment are marked unavailable. *Log* shows the environment's own lines of the log as the log page does, with a text filter, the order by *Time*, *Raw* and *Copy*; `#log` at the end of the address opens it. |
+| `/status/environment/<name>` | Opened by a click on an environment's row: its state, type, description, access (for Jira the writable projects), pool usage, Entra account and last error, and a button that checks it. Below them two tabs. *Tools* lists every tool a client can use on the environment, for an MCP server the ones it offers, each folded to one line with its mode (`read` or `write`) and opening to the whole description and the parameters. The text is the tools' own, as the client is offered it. A filter searches the tools, and writing tools on a read-only environment are marked unavailable. *Log* shows the environment's own lines of the log as the log page does, with a text filter, the order by *Time*, *Raw* and *Copy*; `#log` at the end of the address opens it. |
 
 ![Detail of the read-only PostgreSQL environment POSTGRES_CATALOG_DB: up, its type, access, since when and pool usage, then its tools, the writing one marked unavailable, and run_sql_query opened to its description and parameters](docs/environment-detail.png)
 
@@ -710,7 +753,8 @@ The logos of Oracle, PostgreSQL, Grafana, Harbor, JFrog Artifactory and Jira com
 [Simple Icons](https://simpleicons.org) (CC0 1.0), the logo of Microsoft SQL Server from
 [Devicon](https://devicon.dev) (MIT License), and the other icons from
 [Tabler Icons](https://tabler.io/icons) (MIT License). The logos are trademarks of their owners and
-show only which product an environment runs on. The hub's own mark is drawn for this project.
+show only which product an environment runs on. The hub's own mark and the plug of an MCP server are
+drawn for this project.
 
 ### Refused credentials
 
@@ -749,6 +793,14 @@ tie them together when sessions interleave. The first names the arguments:
 #8 ✗ execute_write_statement failed in 3 ms: ERROR: relation "products" does not exist
 ```
 
+A call passed on to another MCP server may carry anything, such as the text of a message, so its lines
+have the size of each argument and of the answer or error instead of the text:
+
+```
+#9 → notes_create_note(title=<21 characters>, text=<840 characters>)
+#9 ← notes_create_note ok in 65 ms, 34 characters
+```
+
 Every MCP client is logged as it connects, with what it says about itself and the whole ID of its
 session, and once the hub knows it, with the folder it works in:
 
@@ -769,7 +821,7 @@ connected. The folder of the session is in the MDC as well, for the log page, bu
 leaves it out. The logger shows as its class alone:
 
 ```
-2026-12-07T09:12:03.418Z  INFO 1 --- [mcphub] [ORACLE_SALES_DB] [29eeddb4] [    virtual-901] ToolCallAspect       : #7 → run_sql_query(…)
+2026-12-07T09:12:03.418Z  INFO 1 --- [mcphub] [ORACLE_SALES_DB] [29eeddb4] [    virtual-901] ToolCallLog          : #7 → run_sql_query(…)
 ```
 
 The probe's lines name the environment it checks the same way. Lines of the connection pool carry
@@ -779,7 +831,7 @@ tool starts to ask Jira several things at once have no environment.
 The status pages show the log too: the whole of it on `/status/log`, and on an environment's detail
 its own lines, the tagged ones and the pool's. They keep only the latest lines since the server
 started, as many as `log.lines` and `log.environment-lines` say, in memory; the console keeps
-everything. Like the console, they show the SQL and other arguments of every tool call. The server
+everything. Like the console, they show the SQL and other arguments of the hub's own tools. The server
 has no authentication and relies on being reachable from this machine only; that keeps these pages
 local as well, so do not publish its port beyond `127.0.0.1`.
 
@@ -1016,6 +1068,8 @@ and `latest`. It then creates a GitHub Release from the version's section of [`C
 - **Jira is tested against a stand-in.** Jira Cloud cannot run in a test, so a local server answers
   in its place with answers taken from a real site and anonymised. That the real API reads and
   writes the same way was verified by hand.
+- **The hub believes another MCP server's `readOnlyHint`.** A server that marks a writing tool as only
+  reading gets it published for a read-only environment too.
 - **A running statement cannot be cancelled** from the client. It ends at the query timeout,
   because the MCP Java SDK the server is built on does not handle the protocol's cancellation
   notification yet.

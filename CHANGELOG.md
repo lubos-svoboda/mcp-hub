@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Other MCP servers as environments of type `MCP`. The hub publishes a server's tools among its own
+  under the environment's name, such as `notes_find_note`, and passes the calls on. `headers` holds
+  what the server asks its clients for. A read-only environment, the default, publishes only the tools
+  the server marks with `readOnlyHint`. The tools are read again on every check, and connected clients
+  are told when they change. The log has the size of the arguments and of the answer, not their text,
+  the status page lists the server's tools, and `list_environments` passes on its instructions.
+
+### Changed
+
+- The lines of a tool call are logged by `ToolCallLog` instead of `ToolCallAspect`.
+
 ## [1.1.2] - 2026-12-11
 
 ### Added

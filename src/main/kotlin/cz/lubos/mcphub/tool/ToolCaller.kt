@@ -167,7 +167,7 @@ private val WIRING_LOGGER = LoggerFactory.getLogger(ToolCallerWiring::class.java
 
 /**
  * Wraps the handler of every tool, so a call knows its caller while it runs. Tools keep their parameters and
- * schema: the caller reaches [ToolCallAspect] through [CurrentToolCaller], not as an argument.
+ * schema: the caller reaches [ToolCallLog] through [CurrentToolCaller], not as an argument.
  */
 @Component
 class ToolCallerWiring(private val toolCallers: ObjectProvider<ToolCallers>) : BeanPostProcessor {

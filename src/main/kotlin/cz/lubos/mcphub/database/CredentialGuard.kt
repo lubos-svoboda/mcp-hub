@@ -71,7 +71,9 @@ class CredentialGuard(
                     EnvironmentType.ORACLE -> exception.errorCode in ORACLE_REFUSALS
                     EnvironmentType.POSTGRESQL -> exception.sqlState in POSTGRES_REFUSALS
                     EnvironmentType.MSSQL -> exception.errorCode in MSSQL_REFUSALS
-                    EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA -> false
+                    EnvironmentType.GRAFANA, EnvironmentType.HARBOR, EnvironmentType.ARTIFACTORY, EnvironmentType.JIRA,
+                    EnvironmentType.MCP,
+                    -> false
                 }
             }
 

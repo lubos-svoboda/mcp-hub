@@ -21,6 +21,9 @@ data class HubProperties(
         environments.mapValues { (name, environment) -> resolveEnvironment(name, environment) }
 
     private fun resolveEnvironment(name: String, environment: EnvironmentProperties): EnvironmentSettings {
+        require(environment.headers.isEmpty() || environment.type == EnvironmentType.MCP) {
+            "Environment $name is of type ${environment.type}, which takes no headers; only an MCP server does."
+        }
         val maxRows = environment.maxRows ?: defaults.maxRows
         val maxTextValueCharacters = environment.maxTextValueCharacters ?: defaults.maxTextValueCharacters
         return EnvironmentSettings(
@@ -96,6 +99,9 @@ enum class EnvironmentType {
 
     /** Microsoft SQL Server and Azure SQL Database, which speak the same protocol and SQL. */
     MSSQL,
+
+    /** Another MCP server, whose tools the hub publishes as its own and passes the calls on. */
+    MCP,
     ;
 
     val isDatabase: Boolean get() = this == ORACLE || this == POSTGRESQL || this == MSSQL
@@ -192,7 +198,7 @@ data class EnvironmentProperties(
     val password: String? = null,
     val token: String? = null,
     /**
-     * PEM file with the certificates a Grafana, Harbor or Artifactory instance's HTTPS endpoint is trusted by, replacing
+     * PEM file with the certificates the HTTPS endpoint of anything but a database is trusted by, replacing
      * the JVM's default authorities for that instance only. Databases configure TLS in their URL.
      */
     val caFile: String? = null,
@@ -202,6 +208,8 @@ data class EnvironmentProperties(
     val project: String? = null,
     /** Keys of the Jira projects the writing tools may change; required for a writable JIRA environment only. */
     val projects: List<String> = emptyList(),
+    /** Sent with every request to an MCP server, which tells what it asks for, such as a key; for MCP only. */
+    val headers: Map<String, String> = emptyMap(),
     val readOnly: Boolean = true,
     val defaultRows: Int? = null,
     val maxRows: Int? = null,

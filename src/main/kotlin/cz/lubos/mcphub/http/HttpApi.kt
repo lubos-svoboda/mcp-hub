@@ -100,15 +100,9 @@ class HttpApi(
             httpClient.send(request, answer)
         } catch (failure: IOException) {
             // The HTTP client reports an unreachable host without any message, not even the address.
-            throw IOException("$serviceName at $baseUri could not be reached: ${describe(failure)}", failure)
+            throw IOException("$serviceName at $baseUri could not be reached: ${describeWithCauses(failure)}", failure)
         }
     }
-
-    private fun describe(failure: Throwable): String =
-        generateSequence(failure) { it.cause }
-            .map { it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName }
-            .distinct()
-            .joinToString(": ")
 
     companion object {
         const val JSON = "application/json"
@@ -123,3 +117,10 @@ class HttpApi(
                 .build()
     }
 }
+
+/** The failure and its causes in one line, each by its message or, without one, by its class. */
+internal fun describeWithCauses(failure: Throwable): String =
+    generateSequence(failure) { it.cause }
+        .map { it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName }
+        .distinct()
+        .joinToString(": ")

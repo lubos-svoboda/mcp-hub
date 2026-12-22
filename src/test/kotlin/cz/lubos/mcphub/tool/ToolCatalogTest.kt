@@ -25,8 +25,8 @@ class ToolCatalogTest {
             .containsExactlyInAnyOrder(EnvironmentType.ORACLE, EnvironmentType.POSTGRESQL, EnvironmentType.MSSQL)
         assertThat(catalog.toolsForEveryEnvironment().map { it.name }).containsExactly("list_environments")
         assertThat(catalog.toolsFor(EnvironmentType.JIRA)).hasSize(15)
-        // Every kind of environment has tools, so no detail page is left empty.
-        EnvironmentType.entries.forEach { type -> assertThat(catalog.toolsFor(type)).describedAs(type.name).isNotEmpty() }
+        // Every kind of environment has tools, so no detail page is left empty; an MCP server brings its own.
+        (EnvironmentType.entries - EnvironmentType.MCP).forEach { type -> assertThat(catalog.toolsFor(type)).describedAs(type.name).isNotEmpty() }
     }
 
     @Test

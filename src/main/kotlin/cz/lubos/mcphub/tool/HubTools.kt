@@ -36,7 +36,8 @@ class HubTools(
         name = "list_environments",
         description = "Lists every environment this server is connected to: databases (type ORACLE, " +
             "POSTGRESQL or MSSQL), Grafana instances (type GRAFANA), Harbor registries (type HARBOR), " +
-            "Artifactory instances (type ARTIFACTORY) and Jira instances (type JIRA). Each entry carries its name, which " +
+            "Artifactory instances (type ARTIFACTORY), Jira instances (type JIRA) and other MCP servers (type " +
+            "MCP). Each entry carries its name, which " +
             "is the value every other tool expects as environment; a description of what it holds " +
             "and when to use it, which is the best guide to choosing between environments; the state (UP, " +
             "CONNECTING or DOWN) and since when it holds; the last error while DOWN; a note while UP but " +
@@ -48,6 +49,8 @@ class HubTools(
             "An environment whose database refused its password carries credentialRefusal: the server " +
             "stopped signing in so the account is not locked, and only the user can retry it, again on the " +
             "status page. " +
+            "The tools of an MCP server take no environment: their names start with its name in lower case, and " +
+            "its instructions say how to use them. " +
             "Start here when unsure which environments exist or why one fails.",
         annotations = McpTool.McpAnnotations(
             readOnlyHint = true,
