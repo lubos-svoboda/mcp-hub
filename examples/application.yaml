@@ -7,6 +7,8 @@ mcp-hub:
     default-rows: 500
     max-rows: 5000
     query-timeout-seconds: 60
+    # false keeps the arguments, errors and written statements out of the log.
+    log-content: true
 
   environments:
     ORACLE_SALES_DB:
@@ -76,8 +78,8 @@ mcp-hub:
     #   read-only: false
     #   projects: [SHOP]
 
-    # Another MCP server, whose tools the hub publishes as notes_<tool>. Read-only publishes only the
-    # tools the server marks as reading; see the README.
+    # Another MCP server, whose tools the hub publishes as notes_<tool>. Only the tools listed are, "*"
+    # stands for all of them, and the status page shows what the server offers; see the README.
     # NOTES:
     #   type: MCP
     #   description: >-
@@ -85,7 +87,7 @@ mcp-hub:
     #   url: https://notes.example.internal/mcp
     #   headers:
     #     X-Api-Key: ${NOTES_API_KEY}
-    #   read-only: true
+    #   tools: [find_note, "create_*"]
 
     # A database on Azure reached with your own Microsoft Entra ID sign-in instead of a password.
     # Sign in on the status page; the server renews the token on its own. See the README.

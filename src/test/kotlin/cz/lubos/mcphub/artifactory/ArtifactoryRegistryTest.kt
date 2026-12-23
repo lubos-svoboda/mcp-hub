@@ -50,7 +50,7 @@ class ArtifactoryRegistryTest {
     @Test
     fun `a username or project, which nothing would enforce, is refused`() {
         assertThat(failureFor(complete.copy(username = "reader"))).contains("takes neither username nor project")
-        assertThat(failureFor(complete.copy(project = "crisp"))).contains("takes neither username nor project")
+        assertThat(failureFor(complete.copy(project = "shop"))).contains("takes neither username nor project")
     }
 
     @Test

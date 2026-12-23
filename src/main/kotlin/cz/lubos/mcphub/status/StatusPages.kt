@@ -85,6 +85,14 @@ internal fun stateBadge(state: EntraAccountState) = when (state) {
 internal fun accessPill(readOnly: Boolean) =
     if (readOnly) """<span class="pill">read-only</span>""" else """<span class="pill write">writable</span>"""
 
+/** What a client may do on the environment: change things or only read, or how many tools of an MCP server it has. */
+internal fun accessPill(view: EnvironmentView): String =
+    if (view.type == EnvironmentType.MCP) toolCountPill(view.tools) else accessPill(view.readOnly != false)
+
+/** The number of tools is not known until the server was reached for the first time. */
+internal fun toolCountPill(tools: ToolCountView?): String =
+    if (tools == null) "—" else """<span class="pill">${tools.enabled} of ${tools.offered} tools</span>"""
+
 /** The worst state among them: one environment down makes the whole page read as down. */
 internal fun overallState(states: Collection<ConnectionState>) = when {
     ConnectionState.DOWN in states -> ConnectionState.DOWN
@@ -139,6 +147,9 @@ internal val EXTERNAL_LINK_ICON = icon(
 )
 internal val COLLAPSE_ALL_ICON = icon("""<path d="M7 4l5 5l5 -5"/><path d="M7 20l5 -5l5 5"/>""")
 internal val EXPAND_ALL_ICON = icon("""<path d="M7 9l5 -5l5 5"/><path d="M7 15l5 5l5 -5"/>""")
+internal val RESTORE_ICON = icon(
+    """<path d="M3.06 13a9 9 0 1 0 .49 -4.087"/><path d="M3 4.001v5h5"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>""",
+)
 internal val COPY_ICON = icon(
     """<path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/>""" +
         """<path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/>""",
@@ -254,6 +265,13 @@ internal const val STATUS_PAGE_STYLE = """
     .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: 1.5rem 0 .6rem; }
     .toolbar h2 { margin: 0; }
     .toolbar input[type=search] { margin-left: auto; }
+    .switch { display: inline-flex; border: 1px solid var(--control-border); border-radius: 6px; overflow: hidden; }
+    .switch label { padding: .3rem .8rem; color: var(--muted); cursor: pointer; }
+    .switch label + label { border-left: 1px solid var(--control-border); }
+    .switch label:hover { background: var(--hover); }
+    .switch label:has(:checked) { background: var(--control); color: var(--text); font-weight: 600; }
+    .switch label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
+    .switch input { position: absolute; opacity: 0; pointer-events: none; }
     .account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; margin: 0 0 .5rem;
       padding: .5rem .8rem; border: 1px solid var(--border); border-radius: 10px; }
     .account .action { margin-left: auto; }
@@ -267,9 +285,16 @@ internal const val STATUS_PAGE_STYLE = """
     details.kind > summary { display: flex; align-items: center; gap: .6rem; padding: .5rem .8rem;
       background: var(--surface); cursor: pointer; list-style: none; }
     details.kind > summary::-webkit-details-marker { display: none; }
-    details.kind > summary .chevron { margin-left: auto; transition: transform .15s; }
+    details.kind > summary .badge { margin-right: auto; }
+    details.kind > summary .chevron { transition: transform .15s; }
     details.kind:not([open]) > summary .chevron { transform: rotate(-90deg); }
     .kind-name { font-weight: 600; }
+    /* The arrows show under the pointer or with the keyboard, and always where no pointer can hover. */
+    .moves { display: inline-flex; gap: .3rem; opacity: 0; }
+    summary:hover > .moves, .moves:has(:focus-visible) { opacity: 1; }
+    @media (hover: none) { .moves { opacity: 1; } }
+    @media (max-width: 30rem) { details.kind > summary > .muted { display: none; } }
+    details.kind:first-child [data-move=up], details.kind:last-child [data-move=down] { visibility: hidden; }
     table { border-collapse: collapse; width: 100%; }
     th, td { text-align: left; padding: .45rem .8rem; border-top: 1px solid var(--border); vertical-align: middle; }
     th { font-weight: 600; color: var(--muted); font-size: .85em; }
@@ -316,6 +341,8 @@ internal const val STATUS_PAGE_STYLE = """
     details.tool.unavailable summary code { color: var(--muted); }
     .mode { font-size: .8em; padding: 0 .45rem; border-radius: 4px; background: var(--surface); color: var(--muted); }
     .mode.write { background: var(--write-bg); color: var(--write); }
+    .mode.enabled { background: var(--up-bg); color: var(--up); }
+    .mode.not-published { background: var(--down-bg); color: var(--down); }
     details.multiselect { position: relative; }
     details.multiselect > summary { list-style: none; }
     details.multiselect > summary::-webkit-details-marker { display: none; }
@@ -442,6 +469,7 @@ internal const val COPY_SCRIPT = """
  * section the reader set stays as it is. The interval is the one the server asks for in data-reload-seconds.
  * After a restart of the hub the page loads again whole; a page whose environment is gone goes to the overview.
  * While the hub does not answer, the page says since when and dims what it shows, as it may be out of date.
+ * A part with a data-version is swapped only when that changes, so what the reader opened in it stays open.
  * A page can give the address to fetch, so it is not sent what it gets another way.
  */
 internal const val LIVE_UPDATE_SCRIPT = """
@@ -466,6 +494,7 @@ internal const val LIVE_UPDATE_SCRIPT = """
           for (const part of document.querySelectorAll('[data-live]')) {
             const replacement = fresh.getElementById(part.id);
             if (!replacement) continue;
+            if (part.dataset.version && part.dataset.version === replacement.dataset.version) continue;
             if (part.matches('details[open]')) replacement.open = true;
             part.replaceWith(replacement);
           }

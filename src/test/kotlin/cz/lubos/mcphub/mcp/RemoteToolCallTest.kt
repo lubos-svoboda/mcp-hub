@@ -3,6 +3,7 @@ package cz.lubos.mcphub.mcp
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import cz.lubos.mcphub.status.ToolCountView
 import cz.lubos.mcphub.support.FakeMcpServer
 import cz.lubos.mcphub.support.FakeMcpServer.Companion.textResult
 import cz.lubos.mcphub.support.FakeMcpServer.Companion.tool
@@ -43,6 +44,7 @@ class RemoteToolCallTest(
     fun connect() {
         notes.tools = TOOLS
         notes.onCall = { textResult("done") }
+        notes.protocolError = null
         notes.calls.clear()
         probe.probeAll()
         client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://127.0.0.1:$port").openConnectionOnStartup(false).build())
@@ -88,7 +90,7 @@ class RemoteToolCallTest(
     }
 
     @Test
-    fun `the log has the size of the arguments and of the answer, never their text`() {
+    fun `with log-content false the log has the size of the arguments and of the answer, never their text`() {
         notes.onCall = { textResult(SECRET_ANSWER) }
         call("notes_create_note", "text" to SECRET_TEXT, "tags" to listOf(SECRET_TEXT))
         notes.onCall = { textResult(SECRET_ANSWER, isError = true) }
@@ -103,6 +105,35 @@ class RemoteToolCallTest(
             .anyMatch { it.endsWith("the server answered with an error of ${SECRET_ANSWER.length} characters") }
         assertNothingSecretLogged()
         assertThat(lines.list.filter { "notes_create_note" in it.formattedMessage }.map { it.mdcPropertyMap["environment"] }).containsOnly("NOTES")
+    }
+
+    @Test
+    fun `the log has the arguments and the error of a call by default, but not its answer`() {
+        notes.onCall = { textResult(SECRET_ANSWER) }
+        call("open_notes_create_note", "text" to SECRET_TEXT, "tags" to listOf("home"))
+        notes.onCall = { textResult("no room for $SECRET_TEXT", isError = true) }
+        call("open_notes_create_note", "text" to SECRET_TEXT)
+
+        val messages = lines.list.map { it.formattedMessage }
+        assertThat(messages)
+            .anyMatch { it.endsWith("→ open_notes_create_note(text=$SECRET_TEXT, tags=[home])") }
+            .anyMatch { it.endsWith("ms, ${SECRET_ANSWER.length} characters") }
+            .anyMatch { it.endsWith("ms: no room for $SECRET_TEXT") }
+            .noneMatch { SECRET_ANSWER in it }
+    }
+
+    /** The library logs such an error itself, with all its words. */
+    @Test
+    fun `an error of the protocol is logged by the hub alone, so log-content decides about it too`() {
+        notes.protocolError = "Invalid text: $SECRET_TEXT"
+
+        val refused = call("notes_create_note", "text" to SECRET_TEXT)
+
+        assertThat(textOf(refused)).contains(SECRET_TEXT)
+        assertNothingSecretLogged()
+        call("open_notes_create_note", "text" to "a")
+        assertThat(lines.list.map { it.formattedMessage }.filter { SECRET_TEXT in it }).singleElement().asString()
+            .contains("✗ open_notes_create_note failed", "Invalid text: $SECRET_TEXT")
     }
 
     /** The library checks the arguments against the schema before the hub sees the call, and logs what is wrong itself. */
@@ -130,7 +161,7 @@ class RemoteToolCallTest(
         val result = call("notes_create_note", "text" to SECRET_TEXT)
 
         assertThat(result.isError).isTrue()
-        assertThat(textOf(result)).contains("NOTES did not answer within 1 seconds", "check before repeating it")
+        assertThat(textOf(result)).contains("NOTES did not answer in time", "check before repeating it")
         assertThat(notes.calls).hasSize(1)
         assertNothingSecretLogged()
     }
@@ -175,10 +206,12 @@ class RemoteToolCallTest(
     }
 
     @Test
-    fun `list_environments passes on how the server wants its tools used`() {
+    fun `list_environments passes on how the server wants its tools used and how many are enabled`() {
         val environment = hubTools.listEnvironments().single { it.name == "NOTES" }
 
         assertThat(environment.instructions).isEqualTo(FakeMcpServer.INSTRUCTIONS)
+        assertThat(environment.readOnly).isNull()
+        assertThat(environment.tools).isEqualTo(ToolCountView(enabled = 2, offered = 2))
     }
 
     private fun call(tool: String, vararg arguments: Pair<String, Any>): McpSchema.CallToolResult =
@@ -217,15 +250,18 @@ class RemoteToolCallTest(
         @JvmStatic
         @DynamicPropertySource
         fun environment(registry: DynamicPropertyRegistry) {
-            mapOf(
+            val notesProperties = mapOf(
                 "type" to "MCP",
                 "description" to "Team notes",
                 "url" to notes.url,
                 "headers.X-Api-Key" to FakeMcpServer.API_KEY,
-                "read-only" to "false",
+                "tools" to "*",
                 "socket-read-timeout-seconds" to "1",
                 "max-response-characters" to MAX_CHARACTERS.toString(),
-            ).forEach { (property, value) -> registry.add("mcp-hub.environments.NOTES.$property") { value } }
+            )
+            mapOf("NOTES" to notesProperties + ("log-content" to "false"), "OPEN_NOTES" to notesProperties).forEach { (name, properties) ->
+                properties.forEach { (property, value) -> registry.add("mcp-hub.environments.$name.$property") { value } }
+            }
             registry.add("mcp-hub.probe.interval-seconds") { "3600" }
         }
 

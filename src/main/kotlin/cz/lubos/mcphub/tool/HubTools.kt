@@ -42,7 +42,8 @@ class HubTools(
             "and when to use it, which is the best guide to choosing between environments; the state (UP, " +
             "CONNECTING or DOWN) and since when it holds; the last error while DOWN; a note while UP but " +
             "lacking something the tools need, such as a Loki datasource; whether the " +
-            "environment is read-only; and, for a database, how many pooled connections are in use. " +
+            "environment is read-only, which for an MCP server is null; for an MCP server under tools how " +
+            "many of its tools are enabled; and, for a database, how many pooled connections are in use. " +
             "An environment signing in with Microsoft Entra ID also carries entra: the account, whether it " +
             "is signed in, as whom and until when its token holds. A missing or expired sign-in can only be " +
             "completed by the user in a browser on the server's status page, never by a tool. " +
@@ -50,7 +51,7 @@ class HubTools(
             "stopped signing in so the account is not locked, and only the user can retry it, again on the " +
             "status page. " +
             "The tools of an MCP server take no environment: their names start with its name in lower case, and " +
-            "its instructions say how to use them. " +
+            "its instructions say how to use them. Only the user can enable more of them, in the configuration. " +
             "Start here when unsure which environments exist or why one fails.",
         annotations = McpTool.McpAnnotations(
             readOnlyHint = true,

@@ -3,6 +3,7 @@ package cz.lubos.mcphub.tool
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.logging.ENVIRONMENT_MDC_KEY
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest
 import org.junit.jupiter.api.Test
@@ -48,7 +49,7 @@ open class EnvironmentTools {
 class ToolCallAspectTest {
 
     private val tools = AspectJProxyFactory(FailingTools())
-        .apply { addAspect(ToolCallAspect(ToolCallLog())) }
+        .apply { addAspect(ToolCallAspect(ToolCallLog(HubProperties()))) }
         .getProxy<FailingTools>()
 
     @Test
@@ -67,16 +68,16 @@ class ToolCallAspectTest {
     }
 
     private val environmentTools = AspectJProxyFactory(EnvironmentTools())
-        .apply { addAspect(ToolCallAspect(ToolCallLog())) }
+        .apply { addAspect(ToolCallAspect(ToolCallLog(HubProperties()))) }
         .getProxy<EnvironmentTools>()
 
-    /** The log pattern shows it as [ORACLE_REGV_DB], so the lines of one call say where it went. */
+    /** The log pattern shows it as [ORACLE_SALES_DB], so the lines of one call say where it went. */
     @Test
     fun `the log lines of a call carry the environment it works on, and only those`() {
-        assertEquals("ORACLE_REGV_DB", environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB"))
+        assertEquals("ORACLE_SALES_DB", environmentTools.environmentTool("select 1 from dual", "ORACLE_SALES_DB"))
         assertNull(MDC.get(ENVIRONMENT_MDC_KEY))
 
-        assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
+        assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_SALES_DB") }
         assertNull(MDC.get(ENVIRONMENT_MDC_KEY))
     }
 
@@ -87,7 +88,7 @@ class ToolCallAspectTest {
         val lines = ListAppender<ILoggingEvent>().apply { start() }
         callLogger.addAppender(lines)
         try {
-            environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB")
+            environmentTools.environmentTool("select 1 from dual", "ORACLE_SALES_DB")
         } finally {
             callLogger.detachAppender(lines)
         }
@@ -102,8 +103,8 @@ class ToolCallAspectTest {
         val lines = ListAppender<ILoggingEvent>().apply { start() }
         callLogger.addAppender(lines)
         try {
-            environmentTools.environmentTool("select  1\nfrom dual", "ORACLE_REGV_DB")
-            assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_REGV_DB") }
+            environmentTools.environmentTool("select  1\nfrom dual", "ORACLE_SALES_DB")
+            assertFailsWith<IllegalStateException> { environmentTools.failingEnvironmentTool("ORACLE_SALES_DB") }
         } finally {
             callLogger.detachAppender(lines)
         }
@@ -114,7 +115,7 @@ class ToolCallAspectTest {
         assertEquals(
             listOf(
                 mapOf("kind" to "call", "call" to call, "tool" to "environment_tool", "arguments" to """{"statement":"select 1 from dual"}"""),
-                mapOf("kind" to "result", "call" to call, "tool" to "environment_tool", "result" to "14 characters"),
+                mapOf("kind" to "result", "call" to call, "tool" to "environment_tool", "result" to "15 characters"),
                 mapOf("kind" to "call", "call" to failedCall, "tool" to "failing_environment_tool", "arguments" to "{}"),
                 mapOf("kind" to "failure", "call" to failedCall, "tool" to "failing_environment_tool", "error" to "refused"),
             ),
@@ -131,7 +132,7 @@ class ToolCallAspectTest {
         callLogger.addAppender(lines)
         val caller = ToolCaller("a3f9c2e1-7c4d-4f0e", "Claude Code 2.1.341", "D:/work/shop")
         try {
-            CurrentToolCaller.with(caller) { environmentTools.environmentTool("select 1 from dual", "ORACLE_REGV_DB") }
+            CurrentToolCaller.with(caller) { environmentTools.environmentTool("select 1 from dual", "ORACLE_SALES_DB") }
             CurrentToolCaller.with(ToolCaller("b7d0e4aa-0000", null, null)) { environmentTools.hubTool("select 2 from dual") }
         } finally {
             callLogger.detachAppender(lines)
@@ -144,7 +145,7 @@ class ToolCallAspectTest {
 
     @Test
     fun `a tool without an environment leaves the log lines without one`() {
-        assertNull(environmentTools.hubTool("ORACLE_REGV_DB"))
+        assertNull(environmentTools.hubTool("ORACLE_SALES_DB"))
     }
 
     /**

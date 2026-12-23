@@ -11,7 +11,8 @@ interface ProbeTarget {
     val name: String
     val description: String
     val type: EnvironmentType
-    val readOnly: Boolean
+    /** Null for an MCP server, where the tools its environment enables decide instead. */
+    val readOnly: Boolean?
 
     /** Throws when the target cannot be reached. The exception carries the reason. */
     // Returns a note when the target answers but lacks something the tools need; null when all is well.

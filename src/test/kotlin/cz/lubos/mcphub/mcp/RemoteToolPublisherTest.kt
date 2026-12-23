@@ -18,25 +18,51 @@ class RemoteToolPublisherTest {
     @AfterEach
     fun close() = opened.asReversed().forEach(AutoCloseable::close)
 
-    /** A tool whose server says nothing about it may write, so it is held back too. */
     @Test
-    fun `a read-only environment publishes only the tools marked as reading`() {
-        val hub = hubWith("NOTES" to notes.environment(readOnly = true))
+    fun `nothing is published until tools are enabled`() {
+        val hub = hubWith("NOTES" to notes.environment(tools = emptyList()))
 
         assertThat(hub.check("NOTES")).isNull()
 
-        assertThat(hub.names).containsExactly("notes_find_note")
-        assertThat(hub.publisher.toolsOf("NOTES").map { it.name to it.readOnly })
-            .containsExactly("notes_find_note" to true, "notes_create_note" to false, "notes_move_note" to false)
+        assertThat(hub.names).isEmpty()
+        assertThat(hub.statesOf("NOTES").values).containsOnly(OfferedToolState.Disabled).hasSize(3)
+    }
+
+    /** The server's hints play no part in it: move_note says nothing about itself and create_note says it writes. */
+    @Test
+    fun `only the tools listed by name or pattern are published`() {
+        val hub = hubWith("NOTES" to notes.environment(tools = listOf("find_note", "cre*")))
+
+        assertThat(hub.check("NOTES")).isNull()
+
+        assertThat(hub.names).containsExactlyInAnyOrder("notes_find_note", "notes_create_note")
+        assertThat(hub.statesOf("NOTES")).isEqualTo(
+            mapOf("find_note" to OfferedToolState.Enabled, "create_note" to OfferedToolState.Enabled, "move_note" to OfferedToolState.Disabled),
+        )
+        assertThat(hub.registry.requireInstance("NOTES").tools!!.map { it.description.readOnly }).containsExactly(true, false, null)
     }
 
     @Test
-    fun `a writable environment publishes every tool`() {
-        val hub = hubWith("NOTES" to notes.environment(readOnly = false))
+    fun `a star enables every tool, also one the server adds later`() {
+        val hub = hubWith("NOTES" to notes.environment(tools = listOf("*")))
+        hub.check("NOTES")
+        notes.tools += tool("archive_note")
 
         assertThat(hub.check("NOTES")).isNull()
 
-        assertThat(hub.names).containsExactlyInAnyOrder("notes_find_note", "notes_create_note", "notes_move_note")
+        assertThat(hub.names).containsExactlyInAnyOrder("notes_find_note", "notes_create_note", "notes_move_note", "notes_archive_note")
+    }
+
+    @Test
+    fun `a tool the server adds later stays disabled when it is not listed`() {
+        val hub = hubWith("NOTES" to notes.environment(tools = listOf("find_note")))
+        hub.check("NOTES")
+        notes.tools += tool("delete_note")
+
+        hub.check("NOTES")
+
+        assertThat(hub.names).containsExactly("notes_find_note")
+        assertThat(hub.statesOf("NOTES")["delete_note"]).isEqualTo(OfferedToolState.Disabled)
     }
 
     @Test
@@ -53,31 +79,16 @@ class RemoteToolPublisherTest {
         assertThat(published.outputSchema()).isNull()
     }
 
-    @Test
-    fun `a read-only environment without a single reading tool says why nothing is published`() {
-        notes.tools = listOf(tool("create_note"))
-        val hub = hubWith("NOTES" to notes.environment())
-
-        assertThat(hub.check("NOTES")).contains("None of the 1 tools is published", "readOnlyHint")
-        assertThat(hub.names).isEmpty()
-    }
-
-    @Test
-    fun `a server without tools is noted`() {
-        notes.tools = emptyList()
-
-        assertThat(hubWith("NOTES" to notes.environment()).check("NOTES")).isEqualTo("The server offers no tools.")
-    }
-
     /** Adding a tool would silently replace the hub's own of that name. */
     @Test
     fun `a tool never replaces one of the hub's own`() {
-        val hub = hubWith("NOTES" to notes.environment())
+        val hub = hubWith("NOTES" to notes.environment(tools = listOf("find_note")))
         hub.addHubTool("notes_find_note")
 
         assertThat(hub.check("NOTES")).isEqualTo("Not published: notes_find_note (another tool has that name).")
 
         assertThat(hub.published("notes_find_note").description()).isEqualTo("The hub's own")
+        assertThat(hub.statesOf("NOTES")).containsEntry("find_note", OfferedToolState.NotPublished("another tool has that name"))
     }
 
     @Test
@@ -108,7 +119,7 @@ class RemoteToolPublisherTest {
     @Test
     fun `a server that starts after the hub gets its tools published by a later check`() {
         notes.stop()
-        val hub = hubWith("NOTES" to notes.environment())
+        val hub = hubWith("NOTES" to notes.environment(tools = listOf("find_note")))
         assertThat(assertThrows<IllegalStateException> { hub.check("NOTES") }).hasMessageContaining("NOTES failed")
         assertThat(hub.names).isEmpty()
 
@@ -133,7 +144,7 @@ class RemoteToolPublisherTest {
 
     @Test
     fun `published tools stay while their server is unreachable`() {
-        val hub = hubWith("NOTES" to notes.environment())
+        val hub = hubWith("NOTES" to notes.environment(tools = listOf("find_note")))
         hub.check("NOTES")
 
         notes.stop()
@@ -154,6 +165,9 @@ class RemoteToolPublisherTest {
             .hasMessage("NOTES refused the hub (HTTP 401); check the headers it asks for")
             .hasNoCause()
     }
+
+    private fun PublishedRemoteTools.statesOf(environmentName: String): Map<String, OfferedToolState> =
+        registry.requireInstance(environmentName).tools.orEmpty().associate { it.ownName to it.state }
 
     private fun hubWith(vararg environments: Pair<String, EnvironmentProperties>) =
         PublishedRemoteTools(HubProperties(environments = mapOf(*environments))).also(opened::add)

@@ -15,8 +15,8 @@ class ArtifactoryTools(private val artifactoryRegistry: ArtifactoryRegistry) {
         name = "list_artifactory_docker_tags",
         description = "Lists the tags of one Docker or OCI image in an Artifactory repository, newest first: " +
             "for each the tag, when Artifactory stored it (created) and its digest. The image is named within " +
-            "the repository, for example crisp/backend in repository crisp, which docker pull reaches as " +
-            "<host>/crisp/crisp/backend. In a local repository created is when the tag was pushed. A remote " +
+            "the repository, for example shop/backend in repository shop, which docker pull reaches as " +
+            "<host>/shop/shop/backend. In a local repository created is when the tag was pushed. A remote " +
             "repository is searched as its cache, for example docker-hub-cache; it has only the tags somebody " +
             "already pulled through Artifactory, and created is that first pull, not the release. " +
             "artifactory_api_request with /artifactory/api/docker/<repository>/v2/_catalog lists the images. " +
@@ -31,9 +31,9 @@ class ArtifactoryTools(private val artifactoryRegistry: ArtifactoryRegistry) {
     fun listArtifactoryDockerTags(
         @McpToolParam(required = true, description = ARTIFACTORY_ENVIRONMENT)
         environment: String,
-        @McpToolParam(required = true, description = "Repository key, for example crisp.")
+        @McpToolParam(required = true, description = "Repository key, for example shop.")
         repository: String,
-        @McpToolParam(required = true, description = "Image within the repository, for example crisp/backend.")
+        @McpToolParam(required = true, description = "Image within the repository, for example shop/backend.")
         image: String,
         @McpToolParam(required = false, description = "Keeps only the tags containing this text, for example rc.")
         tag: String?,
@@ -76,7 +76,7 @@ class ArtifactoryTools(private val artifactoryRegistry: ArtifactoryRegistry) {
         groupId: String,
         @McpToolParam(required = true, description = "Artifact id, for example spring-boot.")
         artifactId: String,
-        @McpToolParam(required = false, description = "Repository key to search in only, for example crisp-maven-virtual.")
+        @McpToolParam(required = false, description = "Repository key to search in only, for example shop-maven-virtual.")
         repository: String?,
     ): String {
         val instance = artifactoryRegistry.requireInstance(environment)
@@ -93,7 +93,7 @@ class ArtifactoryTools(private val artifactoryRegistry: ArtifactoryRegistry) {
     @McpTool(
         name = "artifactory_aql_search",
         description = "Runs an Artifactory Query Language (AQL) query and returns the JSON answer, for example " +
-            "items.find({\"repo\":\"crisp\",\"path\":{\"\$match\":\"crisp/backend/*\"},\"name\":\"manifest.json\"})" +
+            "items.find({\"repo\":\"shop\",\"path\":{\"\$match\":\"shop/backend/*\"},\"name\":\"manifest.json\"})" +
             ".include(\"repo\",\"path\",\"name\",\"created\").sort({\"\$desc\":[\"created\"]}).limit(10). " +
             "Unless the token belongs to an administrator, an items query must name repo, path and name in " +
             "find and include repo, path and name, otherwise Artifactory refuses it with HTTP 400. A remote " +

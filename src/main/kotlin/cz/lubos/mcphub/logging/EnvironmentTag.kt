@@ -4,7 +4,7 @@ import org.slf4j.MDC
 
 /**
  * The MDC key of the environment a log line belongs to. The console pattern in logback-spring.xml shows it
- * as [ORACLE_REGV_DB] after the application's name, and [RecentLog] files the line under it.
+ * as [ORACLE_SALES_DB] after the application's name, and [RecentLog] files the line under it.
  */
 const val ENVIRONMENT_MDC_KEY = "environment"
 

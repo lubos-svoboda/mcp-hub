@@ -13,12 +13,14 @@ class RemoteMcpRegistry(hubProperties: HubProperties) :
     AutoCloseable {
 
     override fun create(environmentName: String, properties: EnvironmentProperties, settings: EnvironmentSettings): RemoteMcpServer {
-        requireOnlyHeaders(environmentName, properties)
-        return RemoteMcpServer(settings, properties.url, properties.headers, properties.caFile)
+        requireNoIgnoredSetting(environmentName, properties)
+        val enabledTools = properties.tools.map(String::trim)
+        require(enabledTools.none(String::isEmpty)) { "Environment $environmentName has an empty name among its tools." }
+        return RemoteMcpServer(settings, properties.url, properties.headers, properties.caFile, EnabledTools(enabledTools))
     }
 
     /** A setting of another type would look like something the hub honours, such as a limit to one project. */
-    private fun requireOnlyHeaders(environmentName: String, properties: EnvironmentProperties) {
+    private fun requireNoIgnoredSetting(environmentName: String, properties: EnvironmentProperties) {
         val ignored = buildList {
             if (properties.username != null) add("username")
             if (properties.password != null) add("password")
@@ -26,10 +28,11 @@ class RemoteMcpRegistry(hubProperties: HubProperties) :
             if (properties.schema != null) add("schema")
             if (properties.project != null) add("project")
             if (properties.projects.isNotEmpty()) add("projects")
+            if (properties.readOnly != null) add("read-only")
         }
         require(ignored.isEmpty()) {
             "Environment $environmentName is an MCP server, which takes no ${ignored.joinToString()}; what it asks its " +
-                "clients for goes into headers."
+                "clients for goes into headers, and the tools to publish into tools."
         }
     }
 

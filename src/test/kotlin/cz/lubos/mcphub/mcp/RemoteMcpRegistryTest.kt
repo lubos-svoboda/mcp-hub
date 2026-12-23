@@ -21,7 +21,7 @@ class RemoteMcpRegistryTest {
         val registry = RemoteMcpRegistry(HubProperties(environments = mapOf("NOTES" to notes.copy(headers = emptyMap()))))
 
         assertThat(registry.names).containsExactly("NOTES")
-        assertThat(registry.requireInstance("NOTES").readOnly).isTrue()
+        assertThat(registry.requireInstance("NOTES").readOnly).isNull()
     }
 
     @Test
@@ -29,14 +29,17 @@ class RemoteMcpRegistryTest {
         assertThat(failureFor(notes.copy(username = "alex"))).contains("takes no username;")
         assertThat(failureFor(notes.copy(password = "p", token = "t"))).contains("takes no password, token;")
         assertThat(failureFor(notes.copy(schema = "s"))).contains("takes no schema;")
+        assertThat(failureFor(notes.copy(readOnly = true))).contains("takes no read-only;", "the tools to publish into tools")
+        assertThat(failureFor(notes.copy(tools = listOf("find_note", " ")))).contains("an empty name among its tools")
         assertThat(failureFor(notes.copy(project = "p", projects = listOf("SHOP")))).contains("takes no project, projects;")
     }
 
     @Test
-    fun `headers on another type stop the start`() {
+    fun `headers and tools on another type stop the start`() {
         val grafana = EnvironmentProperties("Logs", EnvironmentType.GRAFANA, "https://grafana.example.internal/", token = "t", headers = mapOf("X-Api-Key" to "k"))
 
         assertThat(failureFor(grafana)).contains("NOTES is of type GRAFANA, which takes no headers")
+        assertThat(failureFor(grafana.copy(headers = emptyMap(), tools = listOf("*")))).contains("NOTES is of type GRAFANA, which takes no tools")
     }
 
     /** The JDK's own message repeats the value, which is usually a key. */

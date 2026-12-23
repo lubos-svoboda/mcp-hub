@@ -1,13 +1,16 @@
 package cz.lubos.mcphub
 
 import cz.lubos.mcphub.config.HubProperties
+import cz.lubos.mcphub.config.requireEveryVariableDefined
 import cz.lubos.mcphub.logging.RecentLog
 
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
+import org.springframework.core.env.ConfigurableEnvironment
 import org.springframework.scheduling.annotation.EnableScheduling
 
 // One DataSource per configured environment is built by the registry, so the single
@@ -20,6 +23,14 @@ class McpHubApplication {
 	/** The lines logged before the configuration was read stay; the sizes now follow `mcp-hub.log`. */
 	@Bean
 	fun recentLog(hubProperties: HubProperties): RecentLog = RecentLog.shared.apply { resize(hubProperties.log) }
+
+	companion object {
+
+		/** Runs before anything connects anywhere. */
+		@Bean
+		@JvmStatic
+		fun variableCheck(environment: ConfigurableEnvironment) = BeanFactoryPostProcessor { requireEveryVariableDefined(environment) }
+	}
 }
 
 fun main(args: Array<String>) {

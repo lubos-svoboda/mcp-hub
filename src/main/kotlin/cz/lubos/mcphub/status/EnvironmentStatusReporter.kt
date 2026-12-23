@@ -7,6 +7,7 @@ import cz.lubos.mcphub.entra.EntraAccount
 import cz.lubos.mcphub.entra.EntraAccountRegistry
 import cz.lubos.mcphub.entra.EntraAccountState
 import cz.lubos.mcphub.entra.PgpassExport
+import cz.lubos.mcphub.mcp.OfferedToolState
 import cz.lubos.mcphub.mcp.RemoteMcpServer
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
@@ -23,7 +24,10 @@ data class EnvironmentView(
     val lastError: String?,
     /** Set while the environment is up but lacks something the tools need. */
     val note: String?,
-    val readOnly: Boolean,
+    /** Null for an MCP server, where [tools] says how much a client can do. */
+    val readOnly: Boolean?,
+    /** How many tools of an MCP server are enabled; null for every other type and until the server was reached. */
+    val tools: ToolCountView?,
     val pool: PoolUsage?,
     /** Present when the environment signs in with Microsoft Entra ID. */
     val entra: EntraAccountView?,
@@ -31,6 +35,12 @@ data class EnvironmentView(
     val credentialRefusal: CredentialRefusalView?,
     /** What an MCP server tells its clients about using its tools; null for every other type. */
     val instructions: String?,
+)
+
+data class ToolCountView(
+    val enabled: Int,
+    /** Every tool the server offers, enabled or not. */
+    val offered: Int,
 )
 
 data class CredentialRefusalView(
@@ -82,6 +92,9 @@ class EnvironmentStatusReporter(
             lastError = status.lastError,
             note = status.note,
             readOnly = target.readOnly,
+            tools = (target as? RemoteMcpServer)?.tools?.let { offered ->
+                ToolCountView(enabled = offered.count { it.state == OfferedToolState.Enabled }, offered = offered.size)
+            },
             // Only a pooled target has a pool; everything else reports none rather than zeros.
             pool = when (target) {
                 is DatabaseEnvironment -> target.poolUsage()

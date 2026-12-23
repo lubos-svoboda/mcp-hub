@@ -18,16 +18,16 @@ import org.springframework.stereotype.Component
 class ToolCallAspect(private val toolCallLog: ToolCallLog) {
 
     @Around("@annotation(org.springframework.ai.mcp.annotation.McpTool)")
-    fun aroundToolCall(joinPoint: ProceedingJoinPoint): Any? =
-        taggedWithEnvironment(environmentArgument(joinPoint)) {
+    fun aroundToolCall(joinPoint: ProceedingJoinPoint): Any? {
+        val call = ToolCall(toolName(joinPoint), environmentArgument(joinPoint), namedArguments(joinPoint))
+        return taggedWithEnvironment(call.environment) {
             try {
-                toolCallLog.logged(toolName(joinPoint), namedArguments(joinPoint), { CallOutcome.Succeeded(describeResult(it)) }) {
-                    joinPoint.proceed()
-                }
+                toolCallLog.logged(call, { CallOutcome.Succeeded(describeResult(it)) }) { joinPoint.proceed() }
             } catch (failure: Throwable) {
                 throw reportable(failure)
             }
         }
+    }
 
     /** The environment the tool works on, for the log lines of the call; tools such as list_environments have none. */
     private fun environmentArgument(joinPoint: ProceedingJoinPoint): String? {
@@ -59,12 +59,12 @@ class ToolCallAspect(private val toolCallLog: ToolCallLog) {
      * The arguments given, each under its parameter's name, in the order the tool declares them. The environment
      * is left out: the line is tagged with it already.
      */
-    private fun namedArguments(joinPoint: ProceedingJoinPoint): Map<String, String> {
+    private fun namedArguments(joinPoint: ProceedingJoinPoint): Map<String, Any?> {
         val names = (joinPoint.signature as MethodSignature).parameterNames
         return buildMap {
             joinPoint.args.forEachIndexed { index, argument ->
                 val name = names?.getOrNull(index) ?: "argument${index + 1}"
-                if (argument != null && name != ENVIRONMENT_PARAMETER) put(name, argument.toString())
+                if (argument != null && name != ENVIRONMENT_PARAMETER) put(name, argument)
             }
         }
     }

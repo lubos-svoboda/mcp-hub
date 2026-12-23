@@ -48,7 +48,7 @@ abstract class HttpTargetRegistry<T : ProbeTarget>(
 
     /** For a kind whose tools only read, where a writable environment would claim something untrue. */
     protected fun requireReadOnly(environmentName: String, properties: EnvironmentProperties) =
-        require(properties.readOnly) {
+        require(properties.readOnly != false) {
             "Environment $environmentName is a $kind, whose tools only read; leave read-only out."
         }
 

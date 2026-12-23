@@ -29,6 +29,18 @@ class FakeMcpServer(vararg tools: Map<String, Any?>) : AutoCloseable {
     @Volatile
     var onCall: (Call) -> Map<String, Any?> = { textResult("done") }
 
+    /** Refuses every called tool with an error of the protocol that says this. */
+    @Volatile
+    var protocolError: String? = null
+
+    /** Sent with every page of the tools; not null makes the list endless. */
+    @Volatile
+    var nextCursor: String? = null
+
+    /** Gets the method of every request before it is answered, so a test can hold the answer back. */
+    @Volatile
+    var beforeAnswer: (method: String) -> Unit = {}
+
     val calls = CopyOnWriteArrayList<Call>()
     val apiKeys = CopyOnWriteArrayList<String?>()
 
@@ -46,12 +58,12 @@ class FakeMcpServer(vararg tools: Map<String, Any?>) : AutoCloseable {
 
     override fun close() = stop()
 
-    fun environment(readOnly: Boolean = true, headers: Map<String, String> = mapOf("X-Api-Key" to API_KEY)) = EnvironmentProperties(
+    fun environment(tools: List<String> = listOf("*"), headers: Map<String, String> = mapOf("X-Api-Key" to API_KEY)) = EnvironmentProperties(
         description = "Team notes",
         type = EnvironmentType.MCP,
         url = url,
         headers = headers,
-        readOnly = readOnly,
+        tools = tools,
         socketReadTimeoutSeconds = 1,
     )
 
@@ -75,23 +87,29 @@ class FakeMcpServer(vararg tools: Map<String, Any?>) : AutoCloseable {
     }
 
     private fun reply(message: JsonNode): Map<String, Any?> {
-        val result = when (message.path("method").asText()) {
+        val method = message.path("method").asText()
+        beforeAnswer(method)
+        val result = when (method) {
             "initialize" -> mapOf(
                 "protocolVersion" to message.path("params").path("protocolVersion").asText(),
                 "capabilities" to mapOf("tools" to mapOf("listChanged" to false)),
                 "serverInfo" to mapOf("name" to "notes", "version" to "1.0"),
                 "instructions" to INSTRUCTIONS,
             )
-            "tools/list" -> mapOf("tools" to tools)
+            "tools/list" -> mapOf("tools" to tools, "nextCursor" to nextCursor)
             "tools/call" -> {
                 val call = Call(message.path("params").path("name").asText(), message.path("params").path("arguments"))
                 calls += call
+                protocolError?.let { return error(message, code = -32602, text = it) }
                 onCall(call)
             }
-            else -> return mapOf("jsonrpc" to "2.0", "id" to message["id"], "error" to mapOf("code" to -32601, "message" to "Method not found"))
+            else -> return error(message, code = -32601, text = "Method not found")
         }
         return mapOf("jsonrpc" to "2.0", "id" to message["id"], "result" to result)
     }
+
+    private fun error(message: JsonNode, code: Int, text: String): Map<String, Any?> =
+        mapOf("jsonrpc" to "2.0", "id" to message["id"], "error" to mapOf("code" to code, "message" to text))
 
     private fun respond(exchange: HttpExchange, status: Int, body: Map<String, Any?>?) {
         if (body == null) {

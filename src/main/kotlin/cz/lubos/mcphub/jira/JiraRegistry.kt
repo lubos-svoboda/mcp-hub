@@ -18,7 +18,7 @@ class JiraRegistry(hubProperties: HubProperties) :
             "Environment $environmentName is a Jira instance, which takes projects, not project."
         }
         val projects = properties.projects.map { it.trim().uppercase() }.filter(String::isNotEmpty).toSet()
-        require(properties.readOnly || projects.isNotEmpty()) {
+        require(properties.readOnly != false || projects.isNotEmpty()) {
             "Environment $environmentName is a writable Jira instance and needs projects: the keys of the " +
                 "projects its writing tools may change, for example [SHOP]."
         }

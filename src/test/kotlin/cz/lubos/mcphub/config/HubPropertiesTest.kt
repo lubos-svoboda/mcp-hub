@@ -33,6 +33,7 @@ class HubPropertiesTest {
             assertThat(settings.queryTimeoutSeconds).isEqualTo(60)
             assertThat(settings.connectTimeoutSeconds).isEqualTo(10)
             assertThat(settings.socketReadTimeoutSeconds).isEqualTo(120)
+            assertThat(settings.logContent).isTrue()
             assertThat(settings.pool.maximumSize).isEqualTo(5)
             assertThat(settings.pool.keepaliveSeconds).isEqualTo(120)
         }

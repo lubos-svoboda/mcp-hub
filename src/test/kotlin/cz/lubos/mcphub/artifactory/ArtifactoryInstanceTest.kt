@@ -22,14 +22,14 @@ class ArtifactoryInstanceTest {
 
     @Test
     fun `the token is sent as a bearer token`() {
-        withArtifactoryAnswering(200, """[{"key": "crisp"}]""") { artifactory -> artifactory.checkReachable() }
+        withArtifactoryAnswering(200, """[{"key": "shop"}]""") { artifactory -> artifactory.checkReachable() }
 
         assertThat(requests.single().authorization).isEqualTo("Bearer $TOKEN")
     }
 
     @Test
     fun `the probe lists the repositories, which needs the token`() {
-        val note = withArtifactoryAnswering(200, """[{"key": "crisp"}]""") { artifactory -> artifactory.checkReachable() }
+        val note = withArtifactoryAnswering(200, """[{"key": "shop"}]""") { artifactory -> artifactory.checkReachable() }
 
         assertThat(note).isNull()
         assertThat(requests.single().uri.rawPath).isEqualTo("/artifactory/api/repositories")
@@ -77,25 +77,25 @@ class ArtifactoryInstanceTest {
 
     @Test
     fun `an AQL query is posted as plain text`() {
-        withArtifactoryAnswering(200, NO_RESULTS) { artifactory -> artifactory.aql("""items.find({"repo":"crisp"})""") }
+        withArtifactoryAnswering(200, NO_RESULTS) { artifactory -> artifactory.aql("""items.find({"repo":"shop"})""") }
 
         val request = requests.single()
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.uri.rawPath).isEqualTo("/artifactory/api/search/aql")
         assertThat(request.contentType).isEqualTo("text/plain; charset=utf-8")
-        assertThat(request.body).isEqualTo("""items.find({"repo":"crisp"})""")
+        assertThat(request.body).isEqualTo("""items.find({"repo":"shop"})""")
     }
 
     @Test
     fun `the tags query finds the manifests in the tag folders of the image, newest first`() {
         val query = withArtifactoryAnswering(200, NO_RESULTS) { artifactory ->
-            artifactory.dockerTagsQuery("crisp", "crisp/backend", tagContaining = "rc", limit = 5)
+            artifactory.dockerTagsQuery("shop", "shop/backend", tagContaining = "rc", limit = 5)
         }
 
         assertThat(query).isEqualTo(
-            """items.find({"repo":"crisp","${'$'}or":[{"name":"manifest.json"},{"name":"list.manifest.json"}],""" +
-                """"${'$'}and":[{"path":{"${'$'}match":"crisp/backend/*rc*"}},{"path":{"${'$'}nmatch":"crisp/backend/*/*"}},""" +
-                """{"path":{"${'$'}nmatch":"crisp/backend/sha256__*"}}]})""" +
+            """items.find({"repo":"shop","${'$'}or":[{"name":"manifest.json"},{"name":"list.manifest.json"}],""" +
+                """"${'$'}and":[{"path":{"${'$'}match":"shop/backend/*rc*"}},{"path":{"${'$'}nmatch":"shop/backend/*/*"}},""" +
+                """{"path":{"${'$'}nmatch":"shop/backend/sha256__*"}}]})""" +
                 """.include("repo","path","name","created","sha256").sort({"${'$'}desc":["created"]}).limit(5)""",
         )
     }
@@ -103,18 +103,18 @@ class ArtifactoryInstanceTest {
     @Test
     fun `a quote in the image name cannot change the query`() {
         val query = withArtifactoryAnswering(200, NO_RESULTS) { artifactory ->
-            artifactory.dockerTagsQuery("crisp", "crisp\"}),x", tagContaining = null, limit = 5)
+            artifactory.dockerTagsQuery("shop", "shop\"}),x", tagContaining = null, limit = 5)
         }
 
         val criteria = query.removePrefix("items.find(").substringBefore("}).include(") + "}"
         assertThat(ObjectMapper().readTree(criteria).path("\$and").path(0).path("path").path("\$match").asText())
-            .isEqualTo("crisp\"}),x/*")
+            .isEqualTo("shop\"}),x/*")
     }
 
     @Test
     fun `a manifest is reported as its tag, push time and digest`() {
         val tags = withArtifactoryAnswering(200, TWO_TAGS) { artifactory ->
-            artifactory.dockerTags("crisp", "/crisp/backend/", tagContaining = null, limit = 10)
+            artifactory.dockerTags("shop", "/shop/backend/", tagContaining = null, limit = 10)
         }
 
         assertThat(tags).containsExactly(
@@ -126,7 +126,7 @@ class ArtifactoryInstanceTest {
     @Test
     fun `no tag matching a filter is an empty answer`() {
         val tags = withArtifactoryAnswering(200, NO_RESULTS) { artifactory ->
-            artifactory.dockerTags("crisp", "crisp/backend", tagContaining = "nothing", limit = 10)
+            artifactory.dockerTags("shop", "shop/backend", tagContaining = "nothing", limit = 10)
         }
 
         assertThat(tags).isEmpty()
@@ -136,11 +136,11 @@ class ArtifactoryInstanceTest {
     fun `an empty tag filter is no filter, so an unknown image is still refused`() {
         assertThrows<IllegalArgumentException> {
             withArtifactoryAnswering(200, NO_RESULTS) { artifactory ->
-                artifactory.dockerTags("crisp", "crisp/backnd", tagContaining = " ", limit = 10)
+                artifactory.dockerTags("shop", "shop/backnd", tagContaining = " ", limit = 10)
             }
         }
 
-        assertThat(requests.single().body).contains("\"crisp/backnd/*\"")
+        assertThat(requests.single().body).contains("\"shop/backnd/*\"")
     }
 
     @Test
@@ -159,11 +159,11 @@ class ArtifactoryInstanceTest {
     @Test
     fun `maven versions are asked for by group, artifact and repository`() {
         val versions = withArtifactoryAnswering(200, MAVEN_VERSIONS) { artifactory ->
-            artifactory.mavenVersions("org.springframework.boot", "spring-boot", "crisp-maven-virtual")
+            artifactory.mavenVersions("org.springframework.boot", "spring-boot", "shop-maven-virtual")
         }
 
         assertThat(requests.single().uri.rawPath).isEqualTo("/artifactory/api/search/versions")
-        assertThat(requests.single().uri.rawQuery).isEqualTo("g=org.springframework.boot&a=spring-boot&repos=crisp-maven-virtual")
+        assertThat(requests.single().uri.rawQuery).isEqualTo("g=org.springframework.boot&a=spring-boot&repos=shop-maven-virtual")
         assertThat(versions).containsExactly(MavenVersion("4.1.2", integration = false), MavenVersion("4.2.0-SNAPSHOT", integration = true))
     }
 
@@ -252,9 +252,9 @@ class ArtifactoryInstanceTest {
         val TWO_TAGS = """
             {
               "results": [
-                {"repo": "crisp", "path": "crisp/backend/26.23.0", "name": "manifest.json",
+                {"repo": "shop", "path": "shop/backend/26.23.0", "name": "manifest.json",
                  "created": "2026-11-18T15:23:57.235Z", "sha256": "45a6d51768b6b270"},
-                {"repo": "crisp", "path": "crisp/backend/26.22.0-rc1", "name": "list.manifest.json",
+                {"repo": "shop", "path": "shop/backend/26.22.0-rc1", "name": "list.manifest.json",
                  "created": "2026-11-12T09:01:00.000Z", "sha256": "0f2d5c38dd7a4f4f"}
               ],
               "range": {"start_pos": 0, "end_pos": 2, "total": 2, "limit": 10}

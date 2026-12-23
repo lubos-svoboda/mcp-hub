@@ -91,7 +91,7 @@ class ArtifactoryInstance(
     fun dockerTags(repository: String, image: String, tagContaining: String?, limit: Int): List<DockerTag> {
         val imagePath = image.trim('/')
         require(repository.isNotBlank() && imagePath.isNotBlank()) {
-            "Name a repository and an image in it, for example crisp and crisp/backend."
+            "Name a repository and an image in it, for example shop and shop/backend."
         }
         // A client may send a left-out filter as an empty text.
         val tagFilter = tagContaining?.takeIf(String::isNotBlank)

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import cz.lubos.mcphub.config.EnvironmentType
 import cz.lubos.mcphub.logging.taggedWithEnvironment
 import cz.lubos.mcphub.tool.CallOutcome
+import cz.lubos.mcphub.tool.ToolCall
 import cz.lubos.mcphub.tool.ToolCallLog
 import cz.lubos.mcphub.tool.ToolCallers
 import cz.lubos.mcphub.tool.ToolDescription
@@ -21,9 +22,8 @@ import kotlin.concurrent.withLock
 
 /**
  * Publishes the tools of every remote MCP server among the hub's own, each under its environment's name in lower
- * case, and passes their calls on. A tool that is not marked as only reading counts as one that writes, and is
- * published only for a writable environment. What was published stays while its server is unreachable, so clients
- * keep a steady list; a call then fails with the reason.
+ * case, and passes their calls on. Only the tools the environment enables are published. What was published stays
+ * while its server is unreachable, so clients keep a steady list; a call then fails with the reason.
  */
 @Component
 class RemoteToolPublisher(
@@ -43,21 +43,14 @@ class RemoteToolPublisher(
     /** What the hub publishes for each environment, by the published name. */
     private val publishedTools = mutableMapOf<String, Map<String, RemoteTool>>()
 
-    /** What each environment offers, published or held back for being read-only. */
-    @Volatile
-    private var offeredTools = emptyMap<String, List<RemoteTool>>()
-
     init {
         remoteMcpRegistry.all().forEach { server -> server.onToolsListed { tools -> publish(server, tools) } }
     }
 
-    /** The tools the environment offers, under the names the hub publishes them by; none until it was reached. */
-    fun toolsOf(environmentName: String): List<ToolDescription> = offeredTools[environmentName].orEmpty().map(::describe)
-
-    private fun publish(server: RemoteMcpServer, tools: List<McpSchema.Tool>): String? = publishingLock.withLock {
+    private fun publish(server: RemoteMcpServer, tools: List<McpSchema.Tool>): PublishedTools = publishingLock.withLock {
         val hubServer = mcpSyncServer.getObject()
-        val offered = tools.map { tool -> RemoteTool("${server.name.lowercase()}_${tool.name()}", tool) }
-        val wanted = offered.filter { it.onlyReads || !server.readOnly }
+        val offered = tools.distinct().map { tool -> RemoteTool("${server.name.lowercase()}_${tool.name()}", tool) }
+        val wanted = offered.filter { server.enabledTools.enables(it.remote.name()) }
 
         val before = publishedTools[server.name].orEmpty()
         val unchanged = before.filter { (publishedName, tool) -> wanted.any { it.publishedName == publishedName && it == tool } }
@@ -71,9 +64,8 @@ class RemoteToolPublisher(
         }
 
         publishedTools[server.name] = now
-        offeredTools = offeredTools + (server.name to offered - refusals.keys)
         logChange(before, now)
-        note(server, offered, now, refusals)
+        PublishedTools(offered.map { OfferedTool(it.remote.name(), describe(it), stateOf(it, wanted, refusals)) }, note(refusals))
     }
 
     /** Returns why the tool cannot be published, or null once it is. Adding one would silently replace another of its name. */
@@ -99,16 +91,17 @@ class RemoteToolPublisher(
         }
     }
 
-    private fun note(server: RemoteMcpServer, offered: List<RemoteTool>, now: Map<String, RemoteTool>, refusals: Map<RemoteTool, String>): String? =
-        when {
-            offered.isEmpty() -> "The server offers no tools."
-            refusals.isNotEmpty() ->
-                "Not published: " + refusals.entries.joinToString("; ") { (tool, reason) -> "${tool.publishedName} ($reason)" } + "."
-            now.isEmpty() && server.readOnly ->
-                "None of the ${offered.size} tools is published: the environment is read-only and the server marks none of " +
-                    "them as only reading (readOnlyHint)."
-            else -> null
+    private fun stateOf(tool: RemoteTool, wanted: List<RemoteTool>, refusals: Map<RemoteTool, String>): OfferedToolState {
+        val refusal = refusals[tool]
+        return when {
+            refusal != null -> OfferedToolState.NotPublished(refusal)
+            tool in wanted -> OfferedToolState.Enabled
+            else -> OfferedToolState.Disabled
         }
+    }
+
+    private fun note(refusals: Map<RemoteTool, String>): String? =
+        if (refusals.isEmpty()) null else refusals.entries.joinToString("; ", "Not published: ", ".") { (tool, reason) -> "${tool.publishedName} ($reason)" }
 
     private fun specification(server: RemoteMcpServer, tool: RemoteTool): SyncToolSpecification =
         withCaller(
@@ -118,7 +111,7 @@ class RemoteToolPublisher(
 
     private fun call(server: RemoteMcpServer, tool: RemoteTool, arguments: Map<String, Any?>): McpSchema.CallToolResult =
         taggedWithEnvironment(server.name) {
-            toolCallLog.logged(tool.publishedName, arguments.mapValues { (_, value) -> describeValue(value) }, RemoteAnswer::outcome) {
+            toolCallLog.logged(ToolCall(tool.publishedName, server.name, arguments), RemoteAnswer::outcome) {
                 answer(server, tool, arguments)
             }.result
         }
@@ -127,31 +120,23 @@ class RemoteToolPublisher(
         val result = try {
             server.call(tool.remote.name(), arguments)
         } catch (failure: RuntimeException) {
-            val (answer, logged) = server.describeCallFailure(failure)
-            return RemoteAnswer(errorResult(answer), CallOutcome.Failed(logged))
+            val (answer, withoutContent) = server.describeCallFailure(failure)
+            return RemoteAnswer(errorResult(answer), CallOutcome.Failed(answer, withoutContent))
         }
-        val length = textLength(result)
+        val length = textOf(result).length
         val outcome = if (result.isError == true) {
-            CallOutcome.Failed("the server answered with an error of $length characters")
+            CallOutcome.Failed(textOf(result), "the server answered with an error of $length characters")
         } else {
             CallOutcome.Succeeded("$length characters")
         }
         return RemoteAnswer(limited(result, server.settings.maxResponseCharacters), outcome)
     }
 
-    /** The arguments may hold anything, such as the text of a message, so the log gets their size only. */
-    private fun describeValue(value: Any?): String = when (value) {
-        is String -> "<${value.length} characters>"
-        is Collection<*> -> "<${value.size} items>"
-        is Map<*, *> -> "<${value.size} fields>"
-        else -> "<${value?.javaClass?.simpleName?.lowercase() ?: "null"}>"
-    }
-
     private fun errorResult(text: String): McpSchema.CallToolResult =
         McpSchema.CallToolResult.builder(listOf(McpSchema.TextContent.builder(text).build())).isError(true).build()
 
-    private fun textLength(result: McpSchema.CallToolResult): Int =
-        contents(result).filterIsInstance<McpSchema.TextContent>().sumOf { it.text().length }
+    private fun textOf(result: McpSchema.CallToolResult): String =
+        contents(result).filterIsInstance<McpSchema.TextContent>().joinToString("") { it.text() }
 
     /** Structured content comes with the same answer as text; a server that sends it alone has it turned into text. */
     private fun contents(result: McpSchema.CallToolResult): List<McpSchema.Content> {
@@ -189,7 +174,7 @@ class RemoteToolPublisher(
         return ToolDescription(
             name = tool.publishedName,
             description = tool.remote.description().orEmpty(),
-            readOnly = tool.onlyReads,
+            readOnly = tool.remote.annotations()?.readOnlyHint(),
             environmentTypes = setOf(EnvironmentType.MCP),
             parameters = properties.map { (parameter, definition) ->
                 ToolParameterDescription(
@@ -205,8 +190,6 @@ class RemoteToolPublisher(
 
     /** A tool as its server lists it, with the name the hub publishes it by. */
     private data class RemoteTool(val publishedName: String, val remote: McpSchema.Tool) {
-
-        val onlyReads: Boolean get() = remote.annotations()?.readOnlyHint() == true
 
         /** Without the output schema: only the text of an answer is passed on, and it may be cut. */
         fun published() = McpSchema.Tool(

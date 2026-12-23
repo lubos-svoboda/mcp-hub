@@ -12,6 +12,7 @@ import cz.lubos.mcphub.jira.JiraInstance.Companion.ISSUE_LINK_ENDPOINT
 import cz.lubos.mcphub.jira.JiraRegistry
 import cz.lubos.mcphub.logging.KIND
 import cz.lubos.mcphub.logging.WRITE
+import cz.lubos.mcphub.logging.loggedContent
 import org.slf4j.LoggerFactory
 import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.ai.mcp.annotation.McpToolParam
@@ -252,7 +253,10 @@ class JiraWriteTools(
         val instance = writableInstance(environment, JiraInstance.projectOf(issueKey))
         val file = attachmentDirectory.fileToUpload(path)
         val uploaded = instance.uploadAttachment(issueKey, file, file.fileName.toString())
-        logger.atInfo().addKeyValue(KIND, WRITE).log("Changed {}: attached {} to {}", instance.name, file.fileName, issueKey)
+        val settings = instance.settings
+        logger.atInfo().addKeyValue(KIND, WRITE).log(
+            "Changed {}: attached {} to {}", instance.name, settings.loggedContent(file.fileName.toString()), settings.loggedContent(issueKey),
+        )
         // Deleted only once Jira holds the file; a failed upload leaves it for another try.
         attachmentDirectory.delete(file)
         return objectMapper.writeValueAsString(
@@ -371,8 +375,9 @@ class JiraWriteTools(
     private fun change(instance: JiraInstance, method: String, endpoint: String, body: String?): String {
         val answer = instance.write(method, endpoint, body)
         // The only trace a change leaves behind.
-        logger.atInfo().addKeyValue(KIND, WRITE).addKeyValue("method", method).addKeyValue("endpoint", endpoint.substringBefore('?'))
-            .log("Changed {}: {} {}", instance.name, method, endpoint.substringBefore('?'))
+        val loggedEndpoint = instance.settings.loggedContent(endpoint.substringBefore('?'))
+        logger.atInfo().addKeyValue(KIND, WRITE).addKeyValue("method", method).addKeyValue("endpoint", loggedEndpoint)
+            .log("Changed {}: {} {}", instance.name, method, loggedEndpoint)
         return answer
     }
 

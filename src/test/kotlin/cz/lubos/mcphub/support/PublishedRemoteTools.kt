@@ -27,7 +27,7 @@ class PublishedRemoteTools(hubProperties: HubProperties) : AutoCloseable {
             override fun getObject(): McpSyncServer = hubServer
         },
         ToolCallers(),
-        ToolCallLog(),
+        ToolCallLog(hubProperties),
     )
 
     val names: List<String> get() = hubServer.listTools().map { it.name() }

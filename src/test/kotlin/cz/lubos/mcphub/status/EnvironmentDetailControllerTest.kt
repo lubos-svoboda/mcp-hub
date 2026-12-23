@@ -50,7 +50,7 @@ class EnvironmentDetailControllerTest {
         },
     )
     private val recentLog = RecentLog(hubProperties.log)
-    private val controller = EnvironmentDetailController(reporter, toolCatalog, remoteTools.publisher, jiraRegistry, probe, recentLog, hubProperties)
+    private val controller = EnvironmentDetailController(reporter, toolCatalog, remoteTools.registry, jiraRegistry, probe, recentLog, hubProperties)
 
     /** The tab counts the lines kept of its environment; the script fills the list from the stream of that environment. */
     @Test
@@ -93,7 +93,7 @@ class EnvironmentDetailControllerTest {
         assertThat(page)
             .contains("<h1>JIRA</h1>")
             .contains("""<div class="label">Access</div><div class="value"><span class="pill write">writable</span> projects OPS, SHOP</div>""")
-            .contains("""<button type="button" role="tab" id="tab-tools" aria-controls="tools-panel" aria-selected="true">Tools <span class="muted">6 read · 9 write</span></button>""")
+            .contains("""<button type="button" role="tab" id="tab-tools" aria-controls="tools-panel" aria-selected="true">Tools <span class="muted" id="tool-count" data-live>6 read · 9 write</span></button>""")
             .contains("""<section id="tools-panel" role="tabpanel" aria-labelledby="tab-tools">""")
             .contains("""<summary><code>get_jira_issue</code><span class="mode">read</span>""")
             .contains("""<summary><code>create_jira_issue</code><span class="mode write">write</span>""")
@@ -109,30 +109,47 @@ class EnvironmentDetailControllerTest {
         assertThat(page).contains("""<div class="label">Access</div><div class="value"><span class="pill">read-only</span></div>""")
             .contains("""<details class="tool unavailable" """)
             .contains("Not available: the environment is read-only.")
-        val writingTools = toolCatalog.toolsFor(EnvironmentType.JIRA).count { !it.readOnly }
+        val writingTools = toolCatalog.toolsFor(EnvironmentType.JIRA).count { it.readOnly == false }
         assertThat(page.split("""<details class="tool unavailable" """)).hasSize(1 + writingTools)
         assertThat(writingTools).isEqualTo(9)
     }
 
-    /** An MCP server brings its own tools, so they come from it and not from the hub's list for the type. */
+    /** Each tool says whether it is enabled; a disabled one goes by the name to list in the configuration. */
     @Test
-    fun `the detail of an MCP server lists what that server offers`() {
-        FakeMcpServer(FakeMcpServer.tool("find_note", onlyReads = true), FakeMcpServer.tool("create_note")).use { notes ->
-            val notesProperties = HubProperties(environments = mapOf("NOTES" to notes.environment()))
-            PublishedRemoteTools(notesProperties).use { remoteTools ->
-                val notesProbe = ConnectionProbe(listOf(remoteTools.registry), notesProperties).apply { probeAll() }
-                val notesReporter = EnvironmentStatusReporter(listOf(remoteTools.registry), notesProbe, accounts, PgpassExport(notesProperties, accounts))
+    fun `the detail of an MCP server says which of its tools are enabled`() {
+        val notes = FakeMcpServer(FakeMcpServer.tool("create_note", onlyReads = false), FakeMcpServer.tool("move_note"), FakeMcpServer.tool("find_note", onlyReads = true), FakeMcpServer.tool("find note"))
 
-                val page = EnvironmentDetailController(notesReporter, toolCatalog, remoteTools.publisher, jiraRegistry, notesProbe, recentLog, notesProperties)
-                    .environmentPage("NOTES")
+        val page = detailOf(notes, enabledTools = listOf("find*"))
 
-                assertThat(page)
-                    .contains("MCP server", "/logos/mcp.svg", "1 read · 1 write")
-                    .contains("<summary><code>notes_find_note</code>", "<summary><code>notes_create_note</code>")
-                    .contains("<tr><td><code>text</code></td><td>yes</td><td>Words of the note")
-                    .contains("Not available: the environment is read-only.")
-                    .doesNotContain(FakeMcpServer.API_KEY)
-            }
+        assertThat(page)
+            .contains("MCP server", "/logos/mcp.svg")
+            .contains("""<div class="label">Tools</div><div class="value"><span class="pill">1 of 4 tools</span></div>""")
+            .contains("""<span class="muted" id="tool-count" data-live>1 enabled · 2 disabled · 1 not published</span>""")
+            .contains("""<summary><code>notes_find_note</code><span class="mode enabled">enabled</span><span class="mode">read</span>""")
+            .contains("""<summary><code>create_note</code><span class="mode disabled">disabled</span><span class="mode write">write</span>""")
+            .contains("""<input type="radio" name="tool-state" value="enabled">Enabled</label>""", """data-state="enabled"""", """data-state="disabled"""")
+            .containsPattern("""<code>move_note</code><span class="mode disabled">disabled</span><span class="mode" title="[^"]+">read or write not stated</span>""")
+            .contains("""<summary><code>notes_find note</code><span class="mode not-published">not published</span>""", "Enabled but not published: ")
+            .contains("<tr><td><code>text</code></td><td>yes</td><td>Words of the note")
+            .doesNotContain(FakeMcpServer.API_KEY, """<div class="label">Access</div>""", "read-only", "writable")
+        assertThat(page.indexOf("notes_find_note")).isLessThan(page.indexOf("<code>create_note"))
+    }
+
+    @Test
+    fun `the detail of an MCP server not reached yet knows no number of tools`() {
+        val notes = FakeMcpServer().apply { stop() }
+
+        assertThat(detailOf(notes, enabledTools = listOf("*")))
+            .contains("""<div class="label">Tools</div><div class="value">—</div>""", "data-live>not read yet</span>")
+    }
+
+    private fun detailOf(notes: FakeMcpServer, enabledTools: List<String>): String = notes.use {
+        val notesProperties = HubProperties(environments = mapOf("NOTES" to notes.environment(tools = enabledTools)))
+        PublishedRemoteTools(notesProperties).use { remoteTools ->
+            val notesProbe = ConnectionProbe(listOf(remoteTools.registry), notesProperties).apply { probeAll() }
+            val notesReporter = EnvironmentStatusReporter(listOf(remoteTools.registry), notesProbe, accounts, PgpassExport(notesProperties, accounts))
+            EnvironmentDetailController(notesReporter, toolCatalog, remoteTools.registry, jiraRegistry, notesProbe, recentLog, notesProperties)
+                .environmentPage("NOTES")
         }
     }
 

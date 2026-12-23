@@ -24,6 +24,9 @@ data class HubProperties(
         require(environment.headers.isEmpty() || environment.type == EnvironmentType.MCP) {
             "Environment $name is of type ${environment.type}, which takes no headers; only an MCP server does."
         }
+        require(environment.tools.isEmpty() || environment.type == EnvironmentType.MCP) {
+            "Environment $name is of type ${environment.type}, which takes no tools; only an MCP server does."
+        }
         val maxRows = environment.maxRows ?: defaults.maxRows
         val maxTextValueCharacters = environment.maxTextValueCharacters ?: defaults.maxTextValueCharacters
         return EnvironmentSettings(
@@ -31,7 +34,7 @@ data class HubProperties(
             description = environment.description,
             type = environment.type,
             schema = environment.schema,
-            readOnly = environment.readOnly,
+            readOnly = environment.readOnly ?: true,
             // A default above the ceiling would never apply, so a configuration that only lowers max-rows keeps working.
             defaultRows = minOf(environment.defaultRows ?: defaults.defaultRows, maxRows),
             maxRows = maxRows,
@@ -46,6 +49,7 @@ data class HubProperties(
             maxSourceLines = environment.maxSourceLines ?: defaults.maxSourceLines,
             connectTimeoutSeconds = environment.connectTimeoutSeconds ?: defaults.connectTimeoutSeconds,
             socketReadTimeoutSeconds = environment.socketReadTimeoutSeconds ?: defaults.socketReadTimeoutSeconds,
+            logContent = environment.logContent ?: defaults.logContent,
             pool = resolvePool(environment.pool),
             entraAccount = environment.entraAccount,
         )
@@ -79,6 +83,11 @@ data class EnvironmentDefaults(
     val maxSourceLines: Int = 1_000,
     val connectTimeoutSeconds: Int = 10,
     val socketReadTimeoutSeconds: Int = 120,
+    /**
+     * Whether the log has the content of the calls: their arguments, the errors and what a write changed.
+     * Without it the log has only the size of each.
+     */
+    val logContent: Boolean = true,
     val pool: PoolDefaults = PoolDefaults(),
 )
 
@@ -210,7 +219,13 @@ data class EnvironmentProperties(
     val projects: List<String> = emptyList(),
     /** Sent with every request to an MCP server, which tells what it asks for, such as a key; for MCP only. */
     val headers: Map<String, String> = emptyMap(),
-    val readOnly: Boolean = true,
+    /**
+     * The tools of an MCP server the hub publishes, by the names the server gives them, where * stands for any
+     * characters; for MCP only. None is published without it.
+     */
+    val tools: List<String> = emptyList(),
+    /** Left out, the environment is read-only. An MCP server takes [tools] instead. */
+    val readOnly: Boolean? = null,
     val defaultRows: Int? = null,
     val maxRows: Int? = null,
     val queryTimeoutSeconds: Int? = null,
@@ -221,6 +236,7 @@ data class EnvironmentProperties(
     val maxSourceLines: Int? = null,
     val connectTimeoutSeconds: Int? = null,
     val socketReadTimeoutSeconds: Int? = null,
+    val logContent: Boolean? = null,
     val pool: PoolProperties = PoolProperties(),
     val authentication: AuthenticationMethod = AuthenticationMethod.PASSWORD,
     /** The entry under `mcp-hub.entra-accounts` to sign in with; required with [AuthenticationMethod.ENTRA] only. */
@@ -273,6 +289,7 @@ data class EnvironmentSettings(
     val maxSourceLines: Int,
     val connectTimeoutSeconds: Int,
     val socketReadTimeoutSeconds: Int,
+    val logContent: Boolean,
     val pool: PoolSettings,
     val entraAccount: String?,
 )

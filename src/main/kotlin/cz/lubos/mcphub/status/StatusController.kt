@@ -94,6 +94,7 @@ class StatusController(
                 <h2>Environments</h2>
                 <button type="button" id="collapse-all" class="icon" title="Collapse all" aria-label="Collapse all sections">$COLLAPSE_ALL_ICON</button>
                 <button type="button" id="expand-all" class="icon" title="Expand all" aria-label="Expand all sections">$EXPAND_ALL_ICON</button>
+                <button type="button" id="default-order" class="icon" title="Default order" aria-label="Put the sections back in the default order" hidden>$RESTORE_ICON</button>
                 <input type="search" id="filter" placeholder="Filter by name or description" aria-label="Filter environments">
               </div>
               <div id="environments" data-live>
@@ -233,8 +234,8 @@ class StatusController(
     private fun kindSection(type: EnvironmentType, views: List<IndexedValue<EnvironmentView>>): String {
         val count = "${views.size} environment${if (views.size == 1) "" else "s"}"
         return """
-            <details class="kind" data-kind="$type" open>
-              <summary>${logo(type)}<span class="kind-name">${typeLabel(type)}</span><span class="muted">$count</span>${kindSummary(views.map { it.value.state })}<span class="chevron">$CHEVRON_DOWN_ICON</span></summary>
+            <details class="kind" data-kind="$type" data-order="${KIND_ORDER.indexOf(type)}" open>
+              <summary>${logo(type)}<span class="kind-name">${typeLabel(type)}</span><span class="muted">$count</span>${kindSummary(views.map { it.value.state })}${moveButtons(type)}<span class="chevron">$CHEVRON_DOWN_ICON</span></summary>
               <table class="environments">
                 <colgroup><col class="name"><col class="state"><col class="since"><col class="access"><col class="go"></colgroup>
                 <thead><tr><th data-sort="name"><button type="button" class="sort">Environment $SORT_ICON</button></th><th data-sort="state"><button type="button" class="sort">State $SORT_ICON</button></th><th data-sort="since"><button type="button" class="sort">Since $SORT_ICON</button></th><th>Access</th><th></th></tr></thead>
@@ -244,6 +245,12 @@ class StatusController(
               </table>
             </details>
         """.trimIndent()
+    }
+
+    private fun moveButtons(type: EnvironmentType): String {
+        val name = typeLabel(type)
+        return """<span class="moves"><button type="button" class="icon" data-move="up" title="Move up" aria-label="Move $name up">$ARROW_UP_ICON</button>""" +
+            """<button type="button" class="icon" data-move="down" title="Move down" aria-label="Move $name down">$ARROW_DOWN_ICON</button></span>"""
     }
 
     private fun kindSummary(states: List<ConnectionState>): String {
@@ -265,7 +272,7 @@ class StatusController(
               <td><a class="environment" href="$path">${escape(view.name)}</a><div class="description">${escape(view.description)}</div>${view.lastError?.let { """<div class="note error" title="${escape(it)}">${escape(it)}</div>""" } ?: ""}${view.note?.let { """<div class="note warning">${escape(it)}</div>""" } ?: ""}</td>
               <td class="state">${stateBadge(view.state)}${checkButton(view)}</td>
               <td>${time(view.since)}</td>
-              <td>${accessPill(view.readOnly)}${view.entra?.let { """ <span class="pill">Entra ${escape(it.account)}</span>""" } ?: ""}</td>
+              <td>${accessPill(view)}${view.entra?.let { """ <span class="pill">Entra ${escape(it.account)}</span>""" } ?: ""}</td>
               <td class="go">$CHEVRON_RIGHT_ICON</td>
             </tr>
         """.trimIndent()
@@ -293,7 +300,7 @@ class StatusController(
 }
 
 /**
- * Filters, sorts and folds the sections as the reader set them, and remembers that in the browser, so it
+ * Filters, sorts, folds and orders the sections as the reader set them, and remembers that in the browser, so it
  * survives the live updates, a reload and a restart of the hub. A remembered value of another shape, such as a
  * sort by a column a later version no longer has, is ignored.
  */
@@ -316,7 +323,11 @@ private const val STATUS_PAGE_SCRIPT = """
       since: row => row.dataset.since,
     };
     const readFolded = () => new Set(store.read('folded', [], value => Array.isArray(value)));
+    const readKindOrder = () => store.read('kind-order', [], value => Array.isArray(value));
+    const kindSections = () => [...document.querySelectorAll('details.kind')];
+    const byDefaultOrder = (first, second) => first.dataset.order - second.dataset.order;
     const filter = document.getElementById('filter');
+    const defaultOrderButton = document.getElementById('default-order');
     const foldButtons = [document.getElementById('collapse-all'), document.getElementById('expand-all')];
     filter.value = store.read('filter', '', value => typeof value === 'string');
     let sort = store.read('sort', null, value => Object.hasOwn(sortValue, value.key) && Math.abs(value.direction) === 1);
@@ -325,16 +336,39 @@ private const val STATUS_PAGE_SCRIPT = """
       const [a, b] = [sortValue[sort.key](first), sortValue[sort.key](second)];
       return (a < b ? -1 : a > b ? 1 : 0) * sort.direction;
     };
+    /* A kind the remembered order does not name comes last. Sections in place are not touched, so focus stays. */
+    function orderKinds() {
+      const order = readKindOrder();
+      const place = kind => order.includes(kind.dataset.kind) ? order.indexOf(kind.dataset.kind) : order.length;
+      const shown = kindSections();
+      const ordered = [...shown].sort((first, second) => place(first) - place(second) || byDefaultOrder(first, second));
+      if (ordered.some((kind, index) => kind !== shown[index])) shown[0].parentElement.append(...ordered);
+      defaultOrderButton.hidden = filter.value.trim() !== '' || order.length === 0;
+    }
+    function moveKind(button) {
+      const kind = button.closest('details.kind');
+      const up = button.dataset.move === 'up';
+      const neighbour = up ? kind.previousElementSibling : kind.nextElementSibling;
+      if (up) neighbour.before(kind); else neighbour.after(kind);
+      const kinds = kindSections();
+      const isDefault = kinds.every((each, index) => index === 0 || byDefaultOrder(kinds[index - 1], each) < 0);
+      store.write('kind-order', isDefault ? [] : kinds.map(each => each.dataset.kind));
+      arrange();
+      button.focus();
+      if (document.activeElement !== button) kind.querySelector('[data-move]:not([data-move=' + button.dataset.move + '])').focus();
+    }
     function arrange() {
+      orderKinds();
       const text = filter.value.trim().toLowerCase();
       const folded = readFolded();
       for (const button of foldButtons) button.hidden = text !== '';
-      for (const kind of document.querySelectorAll('details.kind')) {
+      for (const kind of kindSections()) {
         const body = kind.querySelector('tbody');
         const rows = [...body.rows].sort(compare);
         body.append(...rows);
         for (const row of rows) row.hidden = text !== '' && !row.dataset.search.includes(text);
         kind.hidden = rows.every(row => row.hidden);
+        kind.querySelector('.moves').hidden = text !== '';
         kind.open = text !== '' || !folded.has(kind.dataset.kind);
         for (const header of kind.querySelectorAll('th[data-sort]')) {
           const sorted = sort?.key === header.dataset.sort;
@@ -344,15 +378,22 @@ private const val STATUS_PAGE_SCRIPT = """
     }
     filter.addEventListener('input', () => { store.write('filter', filter.value); arrange(); });
     const foldAll = fold => {
-      store.write('folded', fold ? [...document.querySelectorAll('details.kind')].map(kind => kind.dataset.kind) : []);
+      store.write('folded', fold ? kindSections().map(kind => kind.dataset.kind) : []);
       arrange();
     };
     foldButtons[0].addEventListener('click', () => foldAll(true));
     foldButtons[1].addEventListener('click', () => foldAll(false));
+    defaultOrderButton.addEventListener('click', () => { store.write('kind-order', []); arrange(); });
     document.addEventListener('click', event => {
       const about = document.getElementById('about');
       if (about?.open && !event.target.closest('#about')) {
         about.open = false;
+        return;
+      }
+      const move = event.target.closest('[data-move]');
+      if (move) {
+        event.preventDefault();
+        moveKind(move);
         return;
       }
       const header = event.target.closest('th[data-sort]');

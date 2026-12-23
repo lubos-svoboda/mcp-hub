@@ -12,8 +12,11 @@ import kotlin.reflect.jvm.kotlinFunction
 data class ToolDescription(
     val name: String,
     val description: String,
-    /** False for a tool that changes something, which only a writable environment accepts. */
-    val readOnly: Boolean,
+    /**
+     * False for a tool that changes something, which only a writable environment accepts. Null for a tool of
+     * another MCP server that does not say.
+     */
+    val readOnly: Boolean?,
     /** The kinds of environment the tool works on; empty for a tool that takes no environment. */
     val environmentTypes: Set<EnvironmentType>,
     val parameters: List<ToolParameterDescription>,

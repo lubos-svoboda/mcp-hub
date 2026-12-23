@@ -1,9 +1,11 @@
 package cz.lubos.mcphub.query
 
+import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.database.DatabaseEnvironment
 import cz.lubos.mcphub.database.EnvironmentRegistry
 import cz.lubos.mcphub.support.PostgresTestDatabase
 import cz.lubos.mcphub.support.PostgresTestDatabase.ENVIRONMENT_NAME
+import cz.lubos.mcphub.support.loggedDuring
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -65,6 +67,24 @@ class WriteStatementIT {
 
             assertThat(failure.message).contains("read-only")
         }
+    }
+
+    @Test
+    fun `a write is logged with its statement and error, or with their sizes`() {
+        val open = PostgresTestDatabase.hubProperties(readOnly = false)
+        val closed = open.copy(environments = open.environments.mapValues { (_, environment) -> environment.copy(logContent = false) })
+        val sql = "create temporary table log_probe (id integer)"
+        fun writes(hubProperties: HubProperties) = EnvironmentRegistry(hubProperties).use { registry ->
+            val environment = requireNotNull(registry.find(ENVIRONMENT_NAME))
+            loggedDuring {
+                writeStatementRunner.execute(environment, sql)
+                assertThrows<SQLException> { writeStatementRunner.execute(environment, "drop table no_such_probe") }
+            }.filter { it.startsWith("Wrote to") || it.startsWith("Write to") }
+        }
+
+        assertThat(writes(open)).anyMatch { "affected by [$sql]" in it }.anyMatch { "rolled back" in it && "no_such_probe" in it }
+        assertThat(writes(closed)).anyMatch { "affected by [<${sql.length} characters>]" in it }.anyMatch { "rolled back: <" in it }
+            .noneMatch { "_probe" in it }
     }
 
     @Test
