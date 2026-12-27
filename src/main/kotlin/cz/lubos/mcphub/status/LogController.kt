@@ -20,12 +20,12 @@ class LogController(
     fun logPage(): String {
         val environments = environmentStatusReporter.report()
         val reloadSeconds = reloadSeconds(connectionProbe)
-        val environmentNames = environments.map(EnvironmentView::name).sorted()
+        val environmentNames = (environments.map { it.name } + environmentStatusReporter.unavailableEnvironments().map { it.name }).sorted()
         return """
             <!doctype html>
             <html lang="en">
             <head>
-              ${pageHead("Log – MCP Hub", overallState(environments.map(EnvironmentView::state)), reloadSeconds)}
+              ${pageHead(pageTitle("Log", hubProperties), overallState(environments.map(EnvironmentView::state)), reloadSeconds)}
             </head>
             <body class="wide">
               <header>

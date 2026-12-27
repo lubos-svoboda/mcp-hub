@@ -52,6 +52,8 @@ class HubTools(
             "status page. " +
             "The tools of an MCP server take no environment: their names start with its name in lower case, and " +
             "its instructions say how to use them. Only the user can enable more of them, in the configuration. " +
+            "tags say what the user files an environment under, such as prod. An environment the user made " +
+            "unavailable is left out and refuses calls; only the user can change that, on the status page. " +
             "Start here when unsure which environments exist or why one fails.",
         annotations = McpTool.McpAnnotations(
             readOnlyHint = true,

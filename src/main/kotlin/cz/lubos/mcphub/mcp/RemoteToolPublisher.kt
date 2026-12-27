@@ -3,6 +3,7 @@ package cz.lubos.mcphub.mcp
 import com.fasterxml.jackson.databind.ObjectMapper
 import cz.lubos.mcphub.config.EnvironmentType
 import cz.lubos.mcphub.logging.taggedWithEnvironment
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import cz.lubos.mcphub.tool.CallOutcome
 import cz.lubos.mcphub.tool.ToolCall
 import cz.lubos.mcphub.tool.ToolCallLog
@@ -23,7 +24,8 @@ import kotlin.concurrent.withLock
 /**
  * Publishes the tools of every remote MCP server among the hub's own, each under its environment's name in lower
  * case, and passes their calls on. Only the tools the environment enables are published. What was published stays
- * while its server is unreachable, so clients keep a steady list; a call then fails with the reason.
+ * while its server is unreachable, so clients keep a steady list; a call then fails with the reason. The tools
+ * of a server the user made unavailable are withdrawn.
  */
 @Component
 class RemoteToolPublisher(
@@ -32,6 +34,7 @@ class RemoteToolPublisher(
     private val mcpSyncServer: ObjectProvider<McpSyncServer>,
     private val toolCallers: ToolCallers,
     private val toolCallLog: ToolCallLog,
+    private val environmentAvailability: EnvironmentAvailability,
 ) {
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
@@ -45,12 +48,18 @@ class RemoteToolPublisher(
 
     init {
         remoteMcpRegistry.all().forEach { server -> server.onToolsListed { tools -> publish(server, tools) } }
+        environmentAvailability.onChange(::withdrawUnavailable)
     }
 
     private fun publish(server: RemoteMcpServer, tools: List<McpSchema.Tool>): PublishedTools = publishingLock.withLock {
         val hubServer = mcpSyncServer.getObject()
         val offered = tools.distinct().map { tool -> RemoteTool("${server.name.lowercase()}_${tool.name()}", tool) }
-        val wanted = offered.filter { server.enabledTools.enables(it.remote.name()) }
+        // A check may still be running when its server becomes unavailable.
+        val wanted = if (environmentAvailability.isAvailable(server.name)) {
+            offered.filter { server.enabledTools.enables(it.remote.name()) }
+        } else {
+            emptyList()
+        }
 
         val before = publishedTools[server.name].orEmpty()
         val unchanged = before.filter { (publishedName, tool) -> wanted.any { it.publishedName == publishedName && it == tool } }
@@ -66,6 +75,15 @@ class RemoteToolPublisher(
         publishedTools[server.name] = now
         logChange(before, now)
         PublishedTools(offered.map { OfferedTool(it.remote.name(), describe(it), stateOf(it, wanted, refusals)) }, note(refusals))
+    }
+
+    /** The next check of a server that is available again publishes its tools anew. */
+    private fun withdrawUnavailable() = publishingLock.withLock {
+        publishedTools.keys.filterNot(environmentAvailability::isAvailable).forEach { environmentName ->
+            val withdrawn = publishedTools.remove(environmentName).orEmpty()
+            withdrawn.keys.forEach(mcpSyncServer.getObject()::removeTool)
+            taggedWithEnvironment(environmentName) { logChange(withdrawn, emptyMap()) }
+        }
     }
 
     /** Returns why the tool cannot be published, or null once it is. Adding one would silently replace another of its name. */

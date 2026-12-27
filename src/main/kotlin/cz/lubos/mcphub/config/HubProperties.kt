@@ -16,7 +16,17 @@ data class HubProperties(
     val updateCheck: Boolean = true,
     val jira: JiraProperties = JiraProperties(),
     val log: LogProperties = LogProperties(),
+    /** Names this hub in the titles of its pages, so the windows of several hubs can be told apart. */
+    val name: String? = null,
+    /** Groups of environments to choose from on the status page: under each name the tags it takes. */
+    val profiles: Map<String, List<String>> = emptyMap(),
+    /** Where the hub keeps what was chosen on the status page. Without it the choice ends with the hub. */
+    val stateDir: String? = null,
 ) {
+    /** The environments the hub works with; the others are only configured. */
+    val enabledEnvironments: Map<String, EnvironmentProperties> get() = environments.filterValues(EnvironmentProperties::enabled)
+
+    /** Of every environment, also a disabled one: a call that names it is logged by its settings too. */
     fun resolveSettings(): Map<String, EnvironmentSettings> =
         environments.mapValues { (name, environment) -> resolveEnvironment(name, environment) }
 
@@ -52,6 +62,7 @@ data class HubProperties(
             logContent = environment.logContent ?: defaults.logContent,
             pool = resolvePool(environment.pool),
             entraAccount = environment.entraAccount,
+            tags = environment.tags,
         )
     }
 
@@ -241,6 +252,10 @@ data class EnvironmentProperties(
     val authentication: AuthenticationMethod = AuthenticationMethod.PASSWORD,
     /** The entry under `mcp-hub.entra-accounts` to sign in with; required with [AuthenticationMethod.ENTRA] only. */
     val entraAccount: String? = null,
+    /** False keeps the environment in the configuration without using it; its variables need not be defined then. */
+    val enabled: Boolean = true,
+    /** What the environment belongs to, such as prod; profiles are made of them. */
+    val tags: List<String> = emptyList(),
 ) {
     fun requireUsername(environmentName: String): String = checkNotNull(username) {
         "Environment $environmentName is a $type database and needs a username."
@@ -292,6 +307,7 @@ data class EnvironmentSettings(
     val logContent: Boolean,
     val pool: PoolSettings,
     val entraAccount: String?,
+    val tags: List<String>,
 )
 
 data class PoolSettings(

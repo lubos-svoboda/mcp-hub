@@ -2,6 +2,14 @@
 # refers to a variable defined in secrets.env next to this file.
 
 mcp-hub:
+  # Optional. Shown in the titles of the status pages, to tell several hubs apart.
+  # name: Work
+
+  # Optional. Groups of environments to select on the status page, each made of tags.
+  # profiles:
+  #   development: [dev]
+  #   production: [prod]
+
   # Optional. These are the built-in defaults; override only what you need.
   defaults:
     default-rows: 500
@@ -17,6 +25,10 @@ mcp-hub:
         Sales system, production copy refreshed nightly. Use it for questions about orders,
         invoices and customers; the reference data for products lives in POSTGRES_CATALOG_DB.
       url: jdbc:oracle:thin:@//oracle.example.internal:1521/SALES
+      # Optional. What the environment belongs to; the profiles above are made of tags.
+      # tags: [prod]
+      # Optional. false keeps the entry without using it.
+      # enabled: false
       username: ${ORACLE_SALES_USERNAME}
       password: ${ORACLE_SALES_PASSWORD}
       schema: SALES

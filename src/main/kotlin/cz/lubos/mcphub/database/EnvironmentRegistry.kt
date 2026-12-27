@@ -1,6 +1,5 @@
 package cz.lubos.mcphub.database
 
-import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.util.DriverDataSource
 import cz.lubos.mcphub.config.AuthenticationMethod
@@ -57,7 +56,7 @@ class EnvironmentRegistry(
     private fun build(hubProperties: HubProperties): Map<String, DatabaseEnvironment> {
         val settingsByName = hubProperties.resolveSettings()
         // Grafana environments live in the same map and are picked up by GrafanaRegistry instead.
-        return hubProperties.environments
+        return hubProperties.enabledEnvironments
             .filterValues { properties -> properties.type.isDatabase }
             .mapValues { (environmentName, properties) ->
                 require(properties.caFile == null) {
@@ -121,8 +120,9 @@ class EnvironmentRegistry(
         properties: EnvironmentProperties,
         settings: EnvironmentSettings,
         credentialGuard: CredentialGuard?,
-    ): HikariDataSource {
-        val configuration = HikariConfig().apply {
+    ): HikariDataSource =
+        // Connects with the first check, so an environment the user made unavailable is not connected to at all.
+        HikariDataSource().apply {
             poolName = settings.name
             when (properties.authentication) {
                 AuthenticationMethod.PASSWORD -> dataSource = requireNotNull(credentialGuard).guard(
@@ -155,9 +155,8 @@ class EnvironmentRegistry(
             keepaliveTime = millis(settings.pool.keepaliveSeconds)
             validationTimeout = millis(settings.pool.validationTimeoutSeconds)
             connectionTimeout = millis(settings.connectTimeoutSeconds.toLong())
+            validate()
         }
-        return HikariDataSource(configuration)
-    }
 
     /**
      * The two drivers disagree on both the property names and the unit: Oracle counts

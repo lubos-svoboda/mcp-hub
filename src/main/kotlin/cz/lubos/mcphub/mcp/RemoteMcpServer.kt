@@ -13,6 +13,7 @@ import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizat
 import io.modelcontextprotocol.spec.McpError
 import io.modelcontextprotocol.spec.McpSchema
 import io.modelcontextprotocol.spec.McpTransportSessionNotFoundException
+import io.modelcontextprotocol.spec.ProtocolVersions
 import org.slf4j.LoggerFactory
 import java.net.ConnectException
 import java.net.URI
@@ -61,6 +62,7 @@ class RemoteMcpServer(
     override val description: String get() = settings.description
     override val type: EnvironmentType get() = settings.type
     override val readOnly: Boolean? get() = null
+    override val tags: List<String> get() = settings.tags
 
     /** What the server told the hub about using its tools; null until it was reached. */
     val instructions: String? get() = client.serverInstructions
@@ -161,6 +163,7 @@ class RemoteMcpServer(
             .endpoint(endpoint.rawPath.ifEmpty { "/" } + (endpoint.rawQuery?.let { "?$it" } ?: ""))
             .requestBuilder(requestWith(headers))
             .connectTimeout(Duration.ofSeconds(settings.connectTimeoutSeconds.toLong()))
+            .supportedProtocolVersions(PROTOCOL_VERSIONS)
             .customizeClient { httpClient -> caFile?.let { httpClient.sslContext(sslContextTrusting(Path.of(it))) } }
             .build()
         return McpClient.async(transport)
@@ -216,5 +219,13 @@ class RemoteMcpServer(
     private companion object {
         const val MAX_REASON_CHARACTERS = 500
         val MAX_CHECK_TIME: Duration = Duration.ofSeconds(10)
+
+        /** Oldest first, because the client offers the last one. The library leaves the oldest out unless it is named. */
+        val PROTOCOL_VERSIONS = listOf(
+            ProtocolVersions.MCP_2024_11_05,
+            ProtocolVersions.MCP_2025_03_26,
+            ProtocolVersions.MCP_2025_06_18,
+            ProtocolVersions.MCP_2025_11_25,
+        )
     }
 }

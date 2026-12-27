@@ -54,7 +54,7 @@ abstract class HttpTargetRegistry<T : ProbeTarget>(
 
     private fun build(hubProperties: HubProperties): Map<String, T> {
         val settingsByName = hubProperties.resolveSettings()
-        return hubProperties.environments
+        return hubProperties.enabledEnvironments
             .filterValues { properties -> properties.type == type }
             .mapValues { (environmentName, properties) ->
                 require(properties.authentication == AuthenticationMethod.PASSWORD && properties.entraAccount == null) {

@@ -1,7 +1,7 @@
 plugins {
-	kotlin("jvm") version "2.3.21"
-	kotlin("plugin.spring") version "2.3.21"
-	id("org.springframework.boot") version "4.1.1"
+	kotlin("jvm") version "2.4.21"
+	kotlin("plugin.spring") version "2.4.21"
+	id("org.springframework.boot") version "4.2.1"
 	id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -57,8 +57,7 @@ tasks.jar {
 
 dependencyManagement {
 	imports {
-		mavenBom("org.springframework.ai:spring-ai-bom:2.0.1")
-		mavenBom("org.testcontainers:testcontainers-bom:1.21.4")
+		mavenBom("org.springframework.ai:spring-ai-bom:2.1.1")
 	}
 }
 
@@ -70,29 +69,29 @@ dependencies {
 	// Grafana answers are large and the useful part is small; jq narrows them at the source.
 	implementation("net.thisptr:jackson-jq:1.6.5")
 	// Signs in to Microsoft Entra ID and renews the access token for Azure databases.
-	implementation("com.microsoft.azure:msal4j:1.26.0")
+	implementation("com.microsoft.azure:msal4j:1.26.1")
 	runtimeOnly("org.postgresql:postgresql")
 	runtimeOnly("com.oracle.database.jdbc:ojdbc17")
 	// The thin driver only knows a handful of character sets on its own. Without this a
 	// database using, for example, EE8ISO8859P2 refuses every connection with ORA-17056.
-	runtimeOnly("com.oracle.database.nls:orai18n:23.26.3.0.0")
+	runtimeOnly("com.oracle.database.nls:orai18n:23.26.4.0.0")
 	// The thin driver reads an XMLTYPE value only through these; without them it fails with NoClassDefFoundError.
-	runtimeOnly("com.oracle.database.xml:xdb:23.26.3.0.0")
-	runtimeOnly("com.oracle.database.xml:xmlparserv2:23.26.3.0.0")
+	runtimeOnly("com.oracle.database.xml:xdb:23.26.4.0.0")
+	runtimeOnly("com.oracle.database.xml:xmlparserv2:23.26.4.0.0")
 	runtimeOnly("com.microsoft.sqlserver:mssql-jdbc")
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
-	testImplementation("org.testcontainers:junit-jupiter")
-	testImplementation("org.testcontainers:oracle-free")
-	testImplementation("org.testcontainers:postgresql")
-	testImplementation("org.testcontainers:mssqlserver")
+	testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+	testImplementation("org.testcontainers:testcontainers-oracle-free")
+	testImplementation("org.testcontainers:testcontainers-postgresql")
+	testImplementation("org.testcontainers:testcontainers-mssqlserver")
 	// Also compiled against: JdkXmlParsersSession sets the XML parsers before any test runs.
 	testImplementation("org.junit.platform:junit-platform-launcher")
 }
 
 kotlin {
 	compilerOptions {
-		freeCompilerArgs.addAll("-Xjsr305=strict", "-Xannotation-default-target=param-property")
+		freeCompilerArgs.addAll("-Xjsr305=strict")
 	}
 }
 

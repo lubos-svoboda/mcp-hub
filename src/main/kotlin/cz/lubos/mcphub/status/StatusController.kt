@@ -1,9 +1,11 @@
 package cz.lubos.mcphub.status
 
 import cz.lubos.mcphub.config.EnvironmentType
+import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.entra.EntraAccountState
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.springframework.core.env.Environment
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -25,6 +27,8 @@ class StatusController(
     private val environmentStatusReporter: EnvironmentStatusReporter,
     private val connectionProbe: ConnectionProbe,
     private val releaseCheck: ReleaseCheck,
+    private val hubProperties: HubProperties,
+    private val environmentAvailability: EnvironmentAvailability,
     environment: Environment,
 ) {
 
@@ -55,6 +59,25 @@ class StatusController(
         return seeOther(if (returnTo == RETURN_TO_DETAIL) environmentPath(environmentName) else "/status")
     }
 
+    /** An empty [profile] stands for every environment, so a profile may have any name. */
+    @PostMapping(PROFILE_PATH)
+    fun selectProfile(@RequestParam profile: String): ResponseEntity<Void> {
+        if (profile.isEmpty()) environmentAvailability.selectEveryEnvironment() else environmentAvailability.selectProfile(profile)
+        return seeOther("/status")
+    }
+
+    @PostMapping("/status/switch-on/{environmentName}")
+    fun switchOn(@PathVariable environmentName: String): ResponseEntity<Void> {
+        environmentAvailability.switchOn(environmentName)
+        return seeOther("/status")
+    }
+
+    @PostMapping("/status/switch-off/{environmentName}")
+    fun switchOff(@PathVariable environmentName: String): ResponseEntity<Void> {
+        environmentAvailability.switchOff(environmentName)
+        return seeOther("/status")
+    }
+
     @ExceptionHandler(IllegalArgumentException::class)
     fun refused(refusal: IllegalArgumentException): ResponseEntity<String> =
         ResponseEntity.badRequest().contentType(MediaType.TEXT_PLAIN).body(refusal.message)
@@ -72,12 +95,12 @@ class StatusController(
             <!doctype html>
             <html lang="en">
             <head>
-              ${pageHead("MCP Hub status", overallState(environments.map(EnvironmentView::state)), reloadSeconds)}
+              ${pageHead(statusPageTitle(hubProperties), overallState(environments.map(EnvironmentView::state)), reloadSeconds)}
             </head>
             <body>
               <header>
                 $HUB_LOGO
-                <h1>MCP Hub</h1>
+                <h1>${escape(statusHeading(hubProperties))}</h1>
                 <div class="header-actions">
                   ${probeState(reloadSeconds)}
                   $OFFLINE_NOTICE
@@ -87,6 +110,7 @@ class StatusController(
                 </div>
               </header>
               <div id="notices" data-live>
+                ${availabilityNotice(environmentAvailability.notice)}
                 ${refusalBanners(environments)}
                 ${entraSection(entraAccounts, environments)}
               </div>
@@ -95,10 +119,12 @@ class StatusController(
                 <button type="button" id="collapse-all" class="icon" title="Collapse all" aria-label="Collapse all sections">$COLLAPSE_ALL_ICON</button>
                 <button type="button" id="expand-all" class="icon" title="Expand all" aria-label="Expand all sections">$EXPAND_ALL_ICON</button>
                 <button type="button" id="default-order" class="icon" title="Default order" aria-label="Put the sections back in the default order" hidden>$RESTORE_ICON</button>
-                <input type="search" id="filter" placeholder="Filter by name or description" aria-label="Filter environments">
+                ${profileMenu(environmentAvailability, hubProperties.environments.size)}
+                $ENVIRONMENT_STATE_SWITCH
+                <input type="search" id="filter" placeholder="Filter by name, description or tag" aria-label="Filter environments">
               </div>
               <div id="environments" data-live>
-                ${environmentSections(environments)}
+                ${environmentSections(environments, environmentStatusReporter.unavailableEnvironments())}
               </div>
               <script>$RELATIVE_TIME_SCRIPT $LIVE_UPDATE_SCRIPT $STATUS_PAGE_SCRIPT</script>
             </body>
@@ -226,21 +252,25 @@ class StatusController(
     }
 
     /** One folding section per kind of environment; within it the environments keep the order of the configuration. */
-    private fun environmentSections(environments: List<EnvironmentView>): String {
-        val viewsByType = environments.withIndex().groupBy { it.value.type }
-        return KIND_ORDER.mapNotNull { type -> viewsByType[type]?.let { kindSection(type, it) } }.joinToString("\n")
+    private fun environmentSections(available: List<EnvironmentView>, unavailable: List<UnavailableEnvironmentView>): String {
+        val availableByType = available.groupBy { it.type }
+        val unavailableByType = unavailable.groupBy { it.type }
+        return KIND_ORDER.filter { it in availableByType || it in unavailableByType }
+            .joinToString("\n") { type -> kindSection(type, availableByType[type].orEmpty(), unavailableByType[type].orEmpty()) }
     }
 
-    private fun kindSection(type: EnvironmentType, views: List<IndexedValue<EnvironmentView>>): String {
-        val count = "${views.size} environment${if (views.size == 1) "" else "s"}"
+    private fun kindSection(type: EnvironmentType, available: List<EnvironmentView>, unavailable: List<UnavailableEnvironmentView>): String {
+        val configuredOrder = hubProperties.environments.keys.toList()
+        val rows = available.map { view -> configuredOrder.indexOf(view.name).let { it to environmentRow(it, view) } } +
+            unavailable.map { view -> configuredOrder.indexOf(view.name).let { it to unavailableRow(it, view) } }
         return """
             <details class="kind" data-kind="$type" data-order="${KIND_ORDER.indexOf(type)}" open>
-              <summary>${logo(type)}<span class="kind-name">${typeLabel(type)}</span><span class="muted">$count</span>${kindSummary(views.map { it.value.state })}${moveButtons(type)}<span class="chevron">$CHEVRON_DOWN_ICON</span></summary>
+              <summary>${logo(type)}<span class="kind-name">${typeLabel(type)}</span><span class="muted">${environmentCount(rows.size, unavailable.size)}</span>${kindSummary(available.map { it.state })}${moveButtons(type)}<span class="chevron">$CHEVRON_DOWN_ICON</span></summary>
               <table class="environments">
-                <colgroup><col class="name"><col class="state"><col class="since"><col class="access"><col class="go"></colgroup>
-                <thead><tr><th data-sort="name"><button type="button" class="sort">Environment $SORT_ICON</button></th><th data-sort="state"><button type="button" class="sort">State $SORT_ICON</button></th><th data-sort="since"><button type="button" class="sort">Since $SORT_ICON</button></th><th>Access</th><th></th></tr></thead>
+                <colgroup><col class="name"><col class="state"><col class="since"><col class="access"><col class="availability"><col class="go"></colgroup>
+                <thead><tr><th data-sort="name"><button type="button" class="sort">Environment $SORT_ICON</button></th><th data-sort="state"><button type="button" class="sort">State $SORT_ICON</button></th><th data-sort="since" class="since"><button type="button" class="sort">Since $SORT_ICON</button></th><th class="access">Access</th><th>Enabled</th><th></th></tr></thead>
                 <tbody>
-                ${views.joinToString("\n") { (order, view) -> environmentRow(order, view) }}
+                ${rows.sortedBy { it.first }.joinToString("\n") { it.second }}
                 </tbody>
               </table>
             </details>
@@ -253,10 +283,12 @@ class StatusController(
             """<button type="button" class="icon" data-move="down" title="Move down" aria-label="Move $name down">$ARROW_DOWN_ICON</button></span>"""
     }
 
+    /** Nothing for a kind clients can use no environment of. */
     private fun kindSummary(states: List<ConnectionState>): String {
         val down = states.count { it == ConnectionState.DOWN }
         val connecting = states.count { it == ConnectionState.CONNECTING }
         return when {
+            states.isEmpty() -> ""
             down > 0 -> """<span class="badge down">$down down</span>"""
             connecting > 0 -> """<span class="badge connecting">$connecting connecting</span>"""
             else -> """<span class="badge up">All up</span>"""
@@ -266,13 +298,14 @@ class StatusController(
     /** The data attributes let the page sort and filter the rows without asking the server. */
     private fun environmentRow(order: Int, view: EnvironmentView): String {
         val path = environmentPath(view.name)
-        val searchable = escape("${view.name} ${view.description}".lowercase())
+        val searchable = searchableText(view.name, view.description, view.tags)
         return """
             <tr class="environment" data-href="$path" data-order="$order" data-name="${escape(view.name)}" data-state="${view.state}" data-since="${escape(view.since)}" data-search="$searchable">
-              <td><a class="environment" href="$path">${escape(view.name)}</a><div class="description">${escape(view.description)}</div>${view.lastError?.let { """<div class="note error" title="${escape(it)}">${escape(it)}</div>""" } ?: ""}${view.note?.let { """<div class="note warning">${escape(it)}</div>""" } ?: ""}</td>
+              <td><a class="environment" href="$path">${escape(view.name)}</a>${tagPills(view.tags)}<div class="description">${escape(view.description)}</div>${view.lastError?.let { """<div class="note error" title="${escape(it)}">${escape(it)}</div>""" } ?: ""}${view.note?.let { """<div class="note warning">${escape(it)}</div>""" } ?: ""}</td>
               <td class="state">${stateBadge(view.state)}${checkButton(view)}</td>
-              <td>${time(view.since)}</td>
-              <td>${accessPill(view)}${view.entra?.let { """ <span class="pill">Entra ${escape(it.account)}</span>""" } ?: ""}</td>
+              <td class="since">${time(view.since)}</td>
+              <td class="access">${accessPill(view)}${view.entra?.let { """ <span class="pill">Entra ${escape(it.account)}</span>""" } ?: ""}</td>
+              <td class="availability">${switchOffButton(view.name)}</td>
               <td class="go">$CHEVRON_RIGHT_ICON</td>
             </tr>
         """.trimIndent()
@@ -316,7 +349,7 @@ private const val STATUS_PAGE_SCRIPT = """
       },
       write(key, value) { try { localStorage.setItem('mcp-hub.' + key, JSON.stringify(value)); } catch { } },
     };
-    const stateRank = { DOWN: 0, CONNECTING: 1, UP: 2 };
+    const stateRank = { DOWN: 0, CONNECTING: 1, UP: 2, DISABLED: 3 };
     const sortValue = {
       name: row => row.dataset.name,
       state: row => stateRank[row.dataset.state] + row.dataset.name,
@@ -324,11 +357,15 @@ private const val STATUS_PAGE_SCRIPT = """
     };
     const readFolded = () => new Set(store.read('folded', [], value => Array.isArray(value)));
     const readKindOrder = () => store.read('kind-order', [], value => Array.isArray(value));
-    const kindSections = () => [...document.querySelectorAll('details.kind')];
+    const kindSections = () => [...document.querySelectorAll('details.kind[data-kind]')];
     const byDefaultOrder = (first, second) => first.dataset.order - second.dataset.order;
     const filter = document.getElementById('filter');
     const defaultOrderButton = document.getElementById('default-order');
     const foldButtons = [document.getElementById('collapse-all'), document.getElementById('expand-all')];
+    const stateChoices = [...document.querySelectorAll('input[name=environment-state]')];
+    const chosenState = () => stateChoices.find(choice => choice.checked).value;
+    const rememberedState = store.read('environment-state', '', value => stateChoices.some(choice => choice.value === value));
+    for (const choice of stateChoices) choice.checked = choice.value === rememberedState;
     filter.value = store.read('filter', '', value => typeof value === 'string');
     let sort = store.read('sort', null, value => Object.hasOwn(sortValue, value.key) && Math.abs(value.direction) === 1);
     const compare = (first, second) => {
@@ -336,6 +373,8 @@ private const val STATUS_PAGE_SCRIPT = """
       const [a, b] = [sortValue[sort.key](first), sortValue[sort.key](second)];
       return (a < b ? -1 : a > b ? 1 : 0) * sort.direction;
     };
+    /* Sections may be missing from the page then, so there is no moving them past one another. */
+    const isFiltered = () => filter.value.trim() !== '' || chosenState() !== '';
     /* A kind the remembered order does not name comes last. Sections in place are not touched, so focus stays. */
     function orderKinds() {
       const order = readKindOrder();
@@ -343,7 +382,7 @@ private const val STATUS_PAGE_SCRIPT = """
       const shown = kindSections();
       const ordered = [...shown].sort((first, second) => place(first) - place(second) || byDefaultOrder(first, second));
       if (ordered.some((kind, index) => kind !== shown[index])) shown[0].parentElement.append(...ordered);
-      defaultOrderButton.hidden = filter.value.trim() !== '' || order.length === 0;
+      defaultOrderButton.hidden = isFiltered() || order.length === 0;
     }
     function moveKind(button) {
       const kind = button.closest('details.kind');
@@ -357,6 +396,15 @@ private const val STATUS_PAGE_SCRIPT = """
       button.focus();
       if (document.activeElement !== button) kind.querySelector('[data-move]:not([data-move=' + button.dataset.move + '])').focus();
     }
+    function filterRows(section, text) {
+      const state = chosenState();
+      const rows = [...section.querySelectorAll('tbody tr')];
+      for (const row of rows) {
+        const rowState = row.dataset.state === 'DISABLED' ? 'disabled' : 'enabled';
+        row.hidden = !row.dataset.search.includes(text) || (state !== '' && rowState !== state);
+      }
+      section.hidden = rows.every(row => row.hidden);
+    }
     function arrange() {
       orderKinds();
       const text = filter.value.trim().toLowerCase();
@@ -366,15 +414,17 @@ private const val STATUS_PAGE_SCRIPT = """
         const body = kind.querySelector('tbody');
         const rows = [...body.rows].sort(compare);
         body.append(...rows);
-        for (const row of rows) row.hidden = text !== '' && !row.dataset.search.includes(text);
-        kind.hidden = rows.every(row => row.hidden);
-        kind.querySelector('.moves').hidden = text !== '';
+        filterRows(kind, text);
+        kind.querySelector('.moves').hidden = isFiltered();
         kind.open = text !== '' || !folded.has(kind.dataset.kind);
         for (const header of kind.querySelectorAll('th[data-sort]')) {
           const sorted = sort?.key === header.dataset.sort;
           header.setAttribute('aria-sort', sorted ? (sort.direction > 0 ? 'ascending' : 'descending') : 'none');
         }
       }
+    }
+    for (const choice of stateChoices) {
+      choice.addEventListener('change', () => { store.write('environment-state', chosenState()); arrange(); });
     }
     filter.addEventListener('input', () => { store.write('filter', filter.value); arrange(); });
     const foldAll = fold => {
@@ -385,9 +435,9 @@ private const val STATUS_PAGE_SCRIPT = """
     foldButtons[1].addEventListener('click', () => foldAll(false));
     defaultOrderButton.addEventListener('click', () => { store.write('kind-order', []); arrange(); });
     document.addEventListener('click', event => {
-      const about = document.getElementById('about');
-      if (about?.open && !event.target.closest('#about')) {
-        about.open = false;
+      const leftOpen = [...document.querySelectorAll('#about[open], #profile[open]')].find(menu => !menu.contains(event.target));
+      if (leftOpen) {
+        leftOpen.open = false;
         return;
       }
       const move = event.target.closest('[data-move]');
@@ -415,6 +465,17 @@ private const val STATUS_PAGE_SCRIPT = """
       if (kind.open) folded.delete(kind.dataset.kind); else folded.add(kind.dataset.kind);
       store.write('folded', [...folded]);
     }, true);
+    /* A button submits its form, which loads the page anew, and the browser would then start at its top. */
+    function returnToScrollPosition() {
+      const key = 'mcp-hub.scroll-position';
+      document.addEventListener('submit', () => { try { sessionStorage.setItem(key, scrollY); } catch { } });
+      try {
+        const position = sessionStorage.getItem(key);
+        sessionStorage.removeItem(key);
+        if (position !== null) scrollTo(0, Number(position));
+      } catch { }
+    }
     arrange();
+    returnToScrollPosition();
     keepUpdated(arrange);
 """

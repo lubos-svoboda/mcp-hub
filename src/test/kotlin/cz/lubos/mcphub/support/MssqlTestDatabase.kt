@@ -6,7 +6,7 @@ import cz.lubos.mcphub.config.EnvironmentType
 import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.config.PoolDefaults
 import cz.lubos.mcphub.config.ProbeProperties
-import org.testcontainers.containers.MSSQLServerContainer
+import org.testcontainers.mssqlserver.MSSQLServerContainer
 import org.testcontainers.utility.DockerImageName
 import java.sql.DriverManager
 

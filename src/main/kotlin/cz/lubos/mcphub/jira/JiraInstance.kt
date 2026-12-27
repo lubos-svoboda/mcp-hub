@@ -47,6 +47,7 @@ class JiraInstance(
     override val description: String get() = settings.description
     override val type: EnvironmentType get() = settings.type
     override val readOnly: Boolean get() = settings.readOnly
+    override val tags: List<String> get() = settings.tags
 
     private val api = HttpApi(
         serviceName = "Jira",

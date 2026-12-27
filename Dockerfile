@@ -19,6 +19,11 @@ RUN useradd --system --create-home --shell /usr/sbin/nologin mcphub
 WORKDIR /app
 COPY --from=build --chown=mcphub:mcphub /workspace/build/libs/mcphub-*.jar app.jar
 
+# What was chosen on the status page. Mount a volume here to keep it when the container is replaced.
+# Writable for everyone, because the container may run as another user than the image's own.
+RUN mkdir /state && chmod 0777 /state
+ENV MCPHUB_STATEDIR=/state
+
 USER mcphub
 # Inside the container the server must listen on every interface, otherwise a published port
 # reaches nothing; only the host side of the port binding limits access.

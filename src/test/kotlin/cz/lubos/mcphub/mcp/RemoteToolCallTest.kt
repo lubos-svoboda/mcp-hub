@@ -8,6 +8,7 @@ import cz.lubos.mcphub.support.FakeMcpServer
 import cz.lubos.mcphub.support.FakeMcpServer.Companion.textResult
 import cz.lubos.mcphub.support.FakeMcpServer.Companion.tool
 import cz.lubos.mcphub.target.ConnectionProbe
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import cz.lubos.mcphub.tool.HubTools
 import io.modelcontextprotocol.client.McpClient
 import io.modelcontextprotocol.client.McpSyncClient
@@ -32,6 +33,7 @@ import java.util.concurrent.TimeUnit
 class RemoteToolCallTest(
     @Autowired private val probe: ConnectionProbe,
     @Autowired private val hubTools: HubTools,
+    @Autowired private val environmentAvailability: EnvironmentAvailability,
     @LocalServerPort private val port: Int,
 ) {
 
@@ -87,6 +89,36 @@ class RemoteToolCallTest(
         }
 
         assertThat(heard).isNotNull().contains("notes_create_note", "list_environments")
+    }
+
+    @Test
+    fun `a change of many tools is told once`() {
+        awaitEventStream()
+
+        environmentAvailability.switchOff("NOTES")
+        val withoutNotes = toolLists.poll(5, TimeUnit.SECONDS)
+        val furtherNotice = toolLists.poll(1, TimeUnit.SECONDS)
+        environmentAvailability.switchOn("NOTES")
+        val withNotes = toolLists.poll(5, TimeUnit.SECONDS)
+
+        assertThat(withoutNotes).isNotNull().contains("open_notes_find_note").doesNotContain("notes_find_note", "notes_create_note")
+        assertThat(furtherNotice).describedAs("a second notice of the same change").isNull()
+        assertThat(withNotes).isNotNull().contains("notes_find_note", "notes_create_note")
+    }
+
+    /** The event stream of the client may open a moment after it connected; until then it hears of no change. */
+    private fun awaitEventStream() {
+        var tools = TOOLS
+        repeat(20) {
+            tools = if (tools == TOOLS) TOOLS + tool("archive_note") else TOOLS
+            notes.tools = tools
+            probe.probeAll()
+            if (toolLists.poll(500, TimeUnit.MILLISECONDS) != null) {
+                generateSequence { toolLists.poll(500, TimeUnit.MILLISECONDS) }.count()
+                return
+            }
+        }
+        error("The client heard of no change")
     }
 
     @Test
@@ -198,6 +230,21 @@ class RemoteToolCallTest(
         assertThat(text).startsWith("x".repeat(MAX_CHARACTERS) + "\n… cut at $MAX_CHARACTERS characters")
     }
 
+    /** Pictures come as one line of JSON, which the library once searched from the start again with every piece received. */
+    @Test
+    fun `a picture of several megabytes arrives whole`() {
+        val picture = "0123456789abcdef".repeat(LARGE_ANSWER_CHARACTERS / 16)
+        notes.onCall = { mapOf("content" to listOf(mapOf("type" to "image", "data" to picture, "mimeType" to "image/jpeg"))) }
+
+        val result = call("large_notes_find_note", "text" to "a")
+
+        assertThat(result.isError).isNotEqualTo(true)
+        val image = result.content().single() as McpSchema.ImageContent
+        assertThat(image.mimeType()).isEqualTo("image/jpeg")
+        assertThat(image.data()).hasSize(picture.length)
+        assertThat(image.data() == picture).describedAs("the picture is unchanged").isTrue()
+    }
+
     @Test
     fun `an answer with structured content alone is passed on as text`() {
         notes.onCall = { mapOf("content" to emptyList<Any>(), "structuredContent" to mapOf("id" to 7)) }
@@ -231,6 +278,7 @@ class RemoteToolCallTest(
         private const val SECRET_TEXT = "the-words-of-the-note"
         private const val SECRET_ANSWER = "the-words-of-the-answer"
         private const val MAX_CHARACTERS = 1_000
+        private const val LARGE_ANSWER_CHARACTERS = 7 * 1024 * 1024
 
         private val CREATE_NOTE = tool("create_note", onlyReads = false) + (
             "inputSchema" to mapOf(
@@ -259,7 +307,13 @@ class RemoteToolCallTest(
                 "socket-read-timeout-seconds" to "1",
                 "max-response-characters" to MAX_CHARACTERS.toString(),
             )
-            mapOf("NOTES" to notesProperties + ("log-content" to "false"), "OPEN_NOTES" to notesProperties).forEach { (name, properties) ->
+            val environments = mapOf(
+                "NOTES" to notesProperties + ("log-content" to "false"),
+                "OPEN_NOTES" to notesProperties,
+                // With time to spare, so that a slow machine does not fail the test of a large answer.
+                "LARGE_NOTES" to notesProperties + ("socket-read-timeout-seconds" to "120"),
+            )
+            environments.forEach { (name, properties) ->
                 properties.forEach { (property, value) -> registry.add("mcp-hub.environments.$name.$property") { value } }
             }
             registry.add("mcp-hub.probe.interval-seconds") { "3600" }

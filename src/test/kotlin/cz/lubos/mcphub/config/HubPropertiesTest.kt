@@ -40,6 +40,42 @@ class HubPropertiesTest {
     }
 
     @Test
+    fun `a configuration without a name, tags, profiles and enabled uses every environment`() {
+        contextRunner.run { context ->
+            val hubProperties = context.getBean(HubProperties::class.java)
+
+            assertThat(hubProperties.name).isNull()
+            assertThat(hubProperties.profiles).isEmpty()
+            assertThat(hubProperties.stateDir).isNull()
+            assertThat(hubProperties.enabledEnvironments).isEqualTo(hubProperties.environments).hasSize(1)
+            assertThat(hubProperties.environments.values.single().tags).isEmpty()
+        }
+    }
+
+    @Test
+    fun `name, profiles, tags and enabled are read from the configuration`() {
+        contextRunner
+            .withPropertyValues(
+                "mcp-hub.name=Home",
+                "mcp-hub.state-dir=C:/Users/you/hub-state",
+                "mcp-hub.profiles.dev[0]=dev",
+                "mcp-hub.profiles.dev[1]=test",
+                "mcp-hub.environments.ORACLE_TEST_DB.tags=dev, shop",
+                "mcp-hub.environments.ORACLE_TEST_DB.enabled=false",
+            )
+            .run { context ->
+                val hubProperties = context.getBean(HubProperties::class.java)
+
+                assertThat(hubProperties.name).isEqualTo("Home")
+                assertThat(hubProperties.stateDir).isEqualTo("C:/Users/you/hub-state")
+                assertThat(hubProperties.profiles).isEqualTo(mapOf("dev" to listOf("dev", "test")))
+                assertThat(hubProperties.environments.values.single().tags).containsExactly("dev", "shop")
+                assertThat(hubProperties.enabledEnvironments).isEmpty()
+                assertThat(context.resolvedSettings()).describedAs("also a disabled one says how its calls are logged").hasSize(1)
+            }
+    }
+
+    @Test
     fun `an override wins over the default and leaves the other values alone`() {
         contextRunner
             .withPropertyValues(

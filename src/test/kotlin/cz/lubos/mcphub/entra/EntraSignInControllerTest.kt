@@ -10,6 +10,7 @@ import cz.lubos.mcphub.support.FakeEntraTokenClient
 import cz.lubos.mcphub.support.FakeEntraTokenClient.Companion.TENANT_ID
 import cz.lubos.mcphub.support.MutableClock
 import cz.lubos.mcphub.target.ConnectionProbe
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -30,7 +31,7 @@ class EntraSignInControllerTest {
     private val hubProperties = HubProperties(entraAccounts = mapOf("WORK" to EntraAccountProperties(tenantId = TENANT_ID)))
     private val accounts = EntraAccountRegistry(hubProperties, { tokenClient }, clock)
     private val environmentRegistry = EnvironmentRegistry(hubProperties, accounts)
-    private val connectionProbe = ConnectionProbe(listOf(environmentRegistry), hubProperties)
+    private val connectionProbe = ConnectionProbe(listOf(environmentRegistry), hubProperties, EnvironmentAvailability(hubProperties))
     private val mockMvc = MockMvcBuilders.standaloneSetup(
         EntraSignInController(
             EntraSignIn(accounts, clock),
@@ -39,7 +40,7 @@ class EntraSignInControllerTest {
             connectionProbe,
             PgpassExport(hubProperties, accounts),
         ),
-        StatusController(EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts)), connectionProbe, ReleaseCheck(currentVersion = null, builtAt = null, enabled = false), StandardEnvironment()),
+        StatusController(EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties)), connectionProbe, ReleaseCheck(currentVersion = null, builtAt = null, enabled = false), HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment()),
     ).build()
 
     @AfterEach

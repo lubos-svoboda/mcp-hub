@@ -18,12 +18,13 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Single owner of every target's state. One repeating task covers three things at once: it
  * connects in the background after startup, it keeps pooled connections exercised, and it
- * remembers why a target is unreachable between calls.
+ * remembers why a target is unreachable between calls. A target clients cannot use is left alone.
  */
 @Component
 class ConnectionProbe(
     private val registries: List<TargetRegistry>,
     private val hubProperties: HubProperties,
+    private val environmentAvailability: EnvironmentAvailability,
 ) : SchedulingConfigurer {
 
     private val logger = LoggerFactory.getLogger(this.javaClass)
@@ -33,11 +34,16 @@ class ConnectionProbe(
     @Volatile
     private var lastRoundFinishedAt: Instant? = null
 
+    /** As of the last change; compared with the next one. */
+    private var availableNames: Set<String> = availableTargets().map(ProbeTarget::name).toSet()
+
     init {
         val startedAt = Instant.now()
         allTargets().forEach { target ->
             statusByEnvironment[target.name] = EnvironmentStatus(ConnectionState.CONNECTING, startedAt)
         }
+        targetsNamed(allTargets().map { it.name } - availableNames).forEach(ProbeTarget::becameUnavailable)
+        environmentAvailability.onChange(::followAvailability)
     }
 
     override fun configureTasks(taskRegistrar: ScheduledTaskRegistrar) {
@@ -72,10 +78,14 @@ class ConnectionProbe(
 
     /** Checks one target at once, for when only that one is awaited. */
     fun probeInBackground(environmentName: String) {
-        val target = allTargets().firstOrNull { it.name == environmentName }
-            ?: throw IllegalArgumentException("Unknown environment '$environmentName'.")
+        val target = availableTargets().firstOrNull { it.name == environmentName }
+            ?: throw IllegalArgumentException("No available environment is named '$environmentName'.")
         // Asked for this one environment by name, so refused credentials get their single new attempt.
         target.allowOneSignInAttempt()
+        probeInBackground(target)
+    }
+
+    private fun probeInBackground(target: ProbeTarget) {
         roundsRunning.incrementAndGet()
         Thread.ofVirtual().name("requested-probe").start {
             try {
@@ -91,7 +101,7 @@ class ConnectionProbe(
         try {
             // Closing the executor waits for every probe of the round.
             Executors.newVirtualThreadPerTaskExecutor().use { executor ->
-                allTargets().forEach { target -> executor.execute { probe(target) } }
+                availableTargets().forEach { target -> executor.execute { probe(target) } }
             }
         } finally {
             lastRoundFinishedAt = Instant.now()
@@ -99,7 +109,32 @@ class ConnectionProbe(
         }
     }
 
+    /** A target may become unavailable during its check, which then leaves a connection open. */
+    @Synchronized
+    private fun releaseIfUnavailable(target: ProbeTarget) {
+        if (!environmentAvailability.isAvailable(target.name)) {
+            target.becameUnavailable()
+        }
+    }
+
+    /** Lets go of the targets clients can no longer use and connects to those they can use again. */
+    @Synchronized
+    private fun followAvailability() {
+        val before = availableNames
+        availableNames = availableTargets().map(ProbeTarget::name).toSet()
+        targetsNamed(before - availableNames).forEach(ProbeTarget::becameUnavailable)
+        targetsNamed(availableNames - before).forEach { target ->
+            target.becameAvailable()
+            statusByEnvironment[target.name] = EnvironmentStatus(ConnectionState.CONNECTING, Instant.now())
+            probeInBackground(target)
+        }
+    }
+
     private fun allTargets(): List<ProbeTarget> = registries.flatMap(TargetRegistry::targets)
+
+    private fun availableTargets(): List<ProbeTarget> = allTargets().filter { environmentAvailability.isAvailable(it.name) }
+
+    private fun targetsNamed(names: Collection<String>): List<ProbeTarget> = allTargets().filter { it.name in names }
 
     private fun probe(target: ProbeTarget) = taggedWithEnvironment(target.name) {
         try {
@@ -108,6 +143,7 @@ class ConnectionProbe(
         } catch (failure: Exception) {
             record(target.name, ConnectionState.DOWN, describe(failure), note = null, expected = failure is WaitingForUser)
         }
+        releaseIfUnavailable(target)
     }
 
     /** Atomic per target, because a requested round may probe a target while the scheduled one does too. */

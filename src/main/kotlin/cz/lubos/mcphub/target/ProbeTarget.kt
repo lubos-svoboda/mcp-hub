@@ -13,6 +13,8 @@ interface ProbeTarget {
     val type: EnvironmentType
     /** Null for an MCP server, where the tools its environment enables decide instead. */
     val readOnly: Boolean?
+    /** What the environment belongs to, such as prod. */
+    val tags: List<String>
 
     /** Throws when the target cannot be reached. The exception carries the reason. */
     // Returns a note when the target answers but lacks something the tools need; null when all is well.
@@ -23,6 +25,12 @@ interface ProbeTarget {
 
     /** Lets a target that stopped signing in try once more; only an explicit request calls this. */
     fun allowOneSignInAttempt() {}
+
+    /** Lets a target that keeps connections open close them. May be called again while clients cannot use it. */
+    fun becameUnavailable() {}
+
+    /** Undoes [becameUnavailable]; the check that follows connects again. */
+    fun becameAvailable() {}
 }
 
 /** Implemented by each source of targets, so the probe does not have to know them by name. */

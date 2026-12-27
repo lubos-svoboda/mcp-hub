@@ -18,6 +18,7 @@ import cz.lubos.mcphub.support.MssqlTestDatabase.SAMPLE_VIEW
 import cz.lubos.mcphub.support.MssqlTestDatabase.SCHEMA
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -201,7 +202,7 @@ class MssqlIT {
         val properties = MssqlTestDatabase.hubProperties()
         val wrongPassword = properties.copy(environments = properties.environments.mapValues { (_, it) -> it.copy(password = "wrong-password") })
         EnvironmentRegistry(wrongPassword).use { registry ->
-            val probe = ConnectionProbe(listOf(registry), wrongPassword)
+            val probe = ConnectionProbe(listOf(registry), wrongPassword, EnvironmentAvailability(wrongPassword))
             val environment = requireNotNull(registry.find(ENVIRONMENT_NAME))
 
             repeat(3) { probe.probeAll() }

@@ -7,6 +7,7 @@ import cz.lubos.mcphub.support.OracleTestDatabase
 import cz.lubos.mcphub.support.OracleTestDatabase.ENVIRONMENT_NAME
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -24,7 +25,7 @@ class ConnectionLifecycleIT {
     @Test
     fun `an environment goes down with the database and recovers by itself when it returns`() {
         EnvironmentRegistry(hubProperties).use { registry ->
-            val probe = ConnectionProbe(listOf(registry), hubProperties)
+            val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
 
             probe.probeAll()
             assertThat(probe.statusOf(ENVIRONMENT_NAME)?.connectionState).isEqualTo(ConnectionState.UP)

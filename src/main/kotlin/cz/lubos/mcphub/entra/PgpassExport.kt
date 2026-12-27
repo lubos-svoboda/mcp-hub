@@ -90,7 +90,7 @@ class PgpassExport(
             .mapValues { (accountName, accountProperties) ->
                 val path = Path.of(requireNotNull(accountProperties.pgpassFile))
                 require(path.isAbsolute) { "Entra account $accountName needs an absolute pgpass-file, not $path." }
-                val logins = hubProperties.environments
+                val logins = hubProperties.enabledEnvironments
                     .filterValues { it.authentication == AuthenticationMethod.ENTRA && it.entraAccount == accountName }
                     .map { (environmentName, environment) ->
                         val address = URI(environment.url.removePrefix("jdbc:"))

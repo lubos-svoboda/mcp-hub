@@ -37,6 +37,10 @@ class FakeMcpServer(vararg tools: Map<String, Any?>) : AutoCloseable {
     @Volatile
     var nextCursor: String? = null
 
+    /** The only version of the protocol the server speaks; null accepts the one it is offered. */
+    @Volatile
+    var protocolVersion: String? = null
+
     /** Gets the method of every request before it is answered, so a test can hold the answer back. */
     @Volatile
     var beforeAnswer: (method: String) -> Unit = {}
@@ -91,7 +95,7 @@ class FakeMcpServer(vararg tools: Map<String, Any?>) : AutoCloseable {
         beforeAnswer(method)
         val result = when (method) {
             "initialize" -> mapOf(
-                "protocolVersion" to message.path("params").path("protocolVersion").asText(),
+                "protocolVersion" to (protocolVersion ?: message.path("params").path("protocolVersion").asText()),
                 "capabilities" to mapOf("tools" to mapOf("listChanged" to false)),
                 "serverInfo" to mapOf("name" to "notes", "version" to "1.0"),
                 "instructions" to INSTRUCTIONS,

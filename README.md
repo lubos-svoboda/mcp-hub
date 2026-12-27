@@ -24,6 +24,8 @@ the machine shares it.
   soon as it becomes reachable. Nothing needs restarting after a VPN reconnect.
 - **Visible state.** The state of every environment and its last error are on a status page, in
   `list_environments` and in every failed query.
+- **Only what you need now.** A switch on the status page turns an environment off for every client, and a
+  [profile](#tags-and-profiles) leaves only a group of them on, such as production.
 - **Reading cannot write.** Queries run in a read-only transaction, so the database itself refuses any
   write. Changes go through separate tools that work only on writable environments. SQL Server has no
   read-only transaction; see [MSSQL](#mssql).
@@ -57,7 +59,7 @@ With Docker and nothing else installed:
 2. Start the published image:
 
    ```bash
-   docker run -d --name mcp-hub --restart unless-stopped -p 127.0.0.1:8282:8282 -v ~/.mcp-hub:/config:ro ghcr.io/lubos-svoboda/mcp-hub
+   docker run -d --name mcp-hub --restart unless-stopped -p 127.0.0.1:8282:8282 -v ~/.mcp-hub:/config:ro -v mcp-hub-state:/state ghcr.io/lubos-svoboda/mcp-hub
    ```
 
 - On Windows, write the full path instead of `~`, for example `C:/Users/you/.mcp-hub`.
@@ -106,6 +108,8 @@ mcp-hub:
 | `read-only` | no | `true` by default. Only `false` lets the writing tools change anything. An `MCP` environment lists its [`tools`](#tools-of-an-mcp-server) instead. |
 | `authentication` | no | `PASSWORD` by default. `ENTRA` signs a PostgreSQL or SQL Server environment on Azure in with Microsoft Entra ID; see [Microsoft Entra ID](#microsoft-entra-id). |
 | `entra-account` | with `ENTRA` | The entry under `mcp-hub.entra-accounts` to sign in with. |
+| `tags` | no | What the environment belongs to, for example `[prod, shop]`. See [tags and profiles](#tags-and-profiles). |
+| `enabled` | no | `true` by default. `false` keeps the entry without using it: the server does not connect to it, its variables need not be defined, and the status page cannot switch it on. |
 
 ### Writing a description
 
@@ -118,6 +122,27 @@ description: >-
   Sales system, production copy refreshed nightly. Use it for questions about orders,
   invoices and customers; product reference data lives in POSTGRES_CATALOG_DB.
 ```
+
+### Tags and profiles
+
+Tags say what an environment belongs to. A profile is a name for one or more of them and takes every
+environment with at least one of its tags:
+
+```yaml
+mcp-hub:
+  profiles:
+    development: [dev, test]
+    production: [prod]
+  environments:
+    POSTGRES_CATALOG_DB:
+      tags: [prod, shop]
+      # type, description, url and the rest as usual
+```
+
+Profiles are selected on the [status page](#choosing-the-environments), which starts with `All`, every
+environment. Tags alone change nothing; the page shows and filters by them, and `list_environments` hands
+them to the assistant. A profile with a tag no environment has stops the start, because it is most likely a
+typing error.
 
 ### Oracle
 
@@ -648,6 +673,9 @@ A few settings apply to the whole server and sit directly under `mcp-hub`:
 
 | Setting | Default | Purpose |
 |---|---|---|
+| `name` | none | Names this server in the titles of its pages, for example `Home`, so the windows of several servers can be told apart. |
+| `profiles` | none | Groups of environments to select on the status page; see [tags and profiles](#tags-and-profiles). |
+| `state-dir` | none, `/state` in the image | The folder that keeps the profile and the switches chosen on the status page. Without it they last until the server restarts. Write a Windows path with forward slashes. In the image, set it with the variable `MCPHUB_STATEDIR`, which wins over the file. |
 | `probe.interval-seconds` | 15 | How often every environment is checked. |
 | `status-page-url` | `http://localhost:8282/status` | Where a browser reaches the status page. Messages asking for an Entra sign-in name it, so set it when the port is published under another number. |
 | `update-check` | `true` | Asks GitHub every 6 hours for the latest release, so the status page can announce a newer one. `false` keeps the server from contacting GitHub. |
@@ -806,6 +834,30 @@ The logos of Oracle, PostgreSQL, Grafana, Harbor, JFrog Artifactory and Jira com
 show only which product an environment runs on. The hub's own mark and the plug of an MCP server are
 drawn for this project.
 
+### Choosing the environments
+
+By default every environment is on. Two things on the page change that:
+
+- **The switch in a row** turns one environment off or on.
+- **The profile** leaves on only the environments with one of its tags. The menu says which tags those are and
+  how many environments have them. It shows when the configuration defines a [profile](#tags-and-profiles).
+  An environment switched off stays off in every profile.
+
+Both hold at once and for every client. An environment that is off:
+
+- stays greyed in its place on the page with the reason, and `list_environments` and `status.json` leave it out;
+- refuses every call, and the error tells the assistant that only you can change it;
+- is not checked, and its database connections are closed once the running calls finish;
+- loses its tools when it is an MCP server; the tools of other types stay, as they are shared.
+
+*All*, *Enabled* and *Disabled* above the list only choose which environments the page shows.
+
+The selected profile and the switches survive a restart when the server has a
+[`state-dir`](#limits-and-pool-sizing). The page says so when they could not be saved.
+
+This is not a protection: anyone who can open the page can change it. To keep an environment off for good, set
+`enabled: false`.
+
 ### Refused credentials
 
 A database account is often shared and locks itself after a few failed logins, for everyone who
@@ -923,7 +975,8 @@ docker pull ghcr.io/lubos-svoboda/mcp-hub
 docker rm -f mcp-hub
 ```
 
-Then run the `docker run` command from the quick start again. Name a version such as
+Then run the `docker run` command from the quick start again. The volume `mcp-hub-state` keeps what was
+[chosen on the status page](#choosing-the-environments); without it the choice is lost with the container. Name a version such as
 `ghcr.io/lubos-svoboda/mcp-hub:0.1.1` instead to stay on one release.
 
 ### Docker Compose
@@ -985,7 +1038,8 @@ does in Docker:
 ./gradlew bootRun --args="--spring.config.additional-location=file:$HOME/.mcp-hub/application.yaml --spring.config.import=file:$HOME/.mcp-hub/secrets.env[.properties]"
 ```
 
-The server then listens on `127.0.0.1:8282`. Certificate paths in `ca-file` are paths on your
+The server then listens on `127.0.0.1:8282`. Set [`state-dir`](#limits-and-pool-sizing) to keep what is chosen
+on the status page. Certificate paths in `ca-file` are paths on your
 machine in this case, not under `/config`.
 
 `secrets.env` is read as a Java properties file, in Docker and without it alike:

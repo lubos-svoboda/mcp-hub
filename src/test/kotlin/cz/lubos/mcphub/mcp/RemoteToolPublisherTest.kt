@@ -5,6 +5,7 @@ import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.support.FakeMcpServer
 import cz.lubos.mcphub.support.FakeMcpServer.Companion.tool
 import cz.lubos.mcphub.support.PublishedRemoteTools
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -164,6 +165,25 @@ class RemoteToolPublisherTest {
         assertThat(assertThrows<IllegalStateException> { hub.check("NOTES") })
             .hasMessage("NOTES refused the hub (HTTP 401); check the headers it asks for")
             .hasNoCause()
+    }
+
+    @Test
+    fun `the tools of a server switched off are withdrawn, a check still running does not bring them back`() {
+        val hubProperties = HubProperties(environments = mapOf("NOTES" to notes.environment(tools = listOf("find_note"))))
+        val availability = EnvironmentAvailability(hubProperties)
+        val hub = PublishedRemoteTools(hubProperties, availability).also(opened::add)
+        hub.addHubTool("list_environments")
+        hub.check("NOTES")
+        assertThat(hub.names).containsExactlyInAnyOrder("list_environments", "notes_find_note")
+
+        availability.switchOff("NOTES")
+        assertThat(hub.names).containsExactly("list_environments")
+        hub.check("NOTES")
+        assertThat(hub.names).containsExactly("list_environments")
+
+        availability.switchOn("NOTES")
+        hub.check("NOTES")
+        assertThat(hub.names).containsExactlyInAnyOrder("list_environments", "notes_find_note")
     }
 
     private fun PublishedRemoteTools.statesOf(environmentName: String): Map<String, OfferedToolState> =

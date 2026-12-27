@@ -18,6 +18,7 @@ import cz.lubos.mcphub.support.FakeEntraTokenClient.Companion.TENANT_ID
 import cz.lubos.mcphub.support.FakeEntraTokenClient.Companion.USER
 import cz.lubos.mcphub.support.MutableClock
 import cz.lubos.mcphub.target.ConnectionProbe
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import cz.lubos.mcphub.target.ProbeTarget
 import cz.lubos.mcphub.target.TargetRegistry
 import cz.lubos.mcphub.support.awaitIdle
@@ -55,10 +56,10 @@ class StatusControllerTest {
     )
     private val accounts = EntraAccountRegistry(hubProperties, { tokenClient }, clock)
     private val environmentRegistry = EnvironmentRegistry(hubProperties, accounts)
-    private val connectionProbe = ConnectionProbe(listOf(environmentRegistry), hubProperties)
+    private val connectionProbe = ConnectionProbe(listOf(environmentRegistry), hubProperties, EnvironmentAvailability(hubProperties))
     private val releaseCheck = ReleaseCheck(currentVersion = "0.5.0", builtAt = Instant.parse("2026-10-21T08:00:00Z"), enabled = false)
-    private val reporter = EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts))
-    private val controller = StatusController(reporter, connectionProbe, releaseCheck, StandardEnvironment())
+    private val reporter = EnvironmentStatusReporter(listOf(environmentRegistry), connectionProbe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties))
+    private val controller = StatusController(reporter, connectionProbe, releaseCheck, hubProperties, EnvironmentAvailability(hubProperties), StandardEnvironment())
 
     @AfterEach
     fun close() = environmentRegistry.close()
@@ -113,16 +114,18 @@ class StatusControllerTest {
 
     @Test
     fun `a page without Entra accounts has no Entra section`() {
-        val plainProbe = ConnectionProbe(emptyList(), HubProperties())
+        val plainProbe = ConnectionProbe(emptyList(), HubProperties(), EnvironmentAvailability(HubProperties()))
         val plainAccounts = EntraAccountRegistry(HubProperties(), { tokenClient }, clock)
         val plainReporter = EnvironmentStatusReporter(
             emptyList(),
             plainProbe,
             plainAccounts,
             PgpassExport(HubProperties(), plainAccounts),
+            HubProperties(),
+            EnvironmentAvailability(HubProperties()),
         )
 
-        assertThat(StatusController(plainReporter, plainProbe, releaseCheck, StandardEnvironment()).statusAsPage()).doesNotContain("Entra accounts")
+        assertThat(StatusController(plainReporter, plainProbe, releaseCheck, HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment()).statusAsPage()).doesNotContain("Entra accounts")
     }
 
     /** A missing sign-in keeps databases down, so the accounts come before the environments they serve. */
@@ -159,14 +162,16 @@ class StatusControllerTest {
                 fakeTarget("ARCHIVE_DB", EnvironmentType.ORACLE),
             )
         }
-        val probe = ConnectionProbe(listOf(registry), HubProperties())
+        val probe = ConnectionProbe(listOf(registry), HubProperties(), EnvironmentAvailability(HubProperties()))
         probe.probeAllInBackground()
         probe.awaitIdle()
 
         val page = StatusController(
-            EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts)),
+            EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties)),
             probe,
             releaseCheck,
+            HubProperties(),
+            EnvironmentAvailability(HubProperties()),
             StandardEnvironment(),
         ).statusAsPage()
 
@@ -205,6 +210,7 @@ class StatusControllerTest {
             override val description = "Answers when released"
             override val type = EnvironmentType.POSTGRESQL
             override val readOnly = true
+            override val tags = emptyList<String>()
             override fun checkReachable(): String? {
                 release.await(10, TimeUnit.SECONDS)
                 return null
@@ -213,8 +219,8 @@ class StatusControllerTest {
         val registry = object : TargetRegistry {
             override fun targets(): Collection<ProbeTarget> = listOf(slowTarget)
         }
-        val probe = ConnectionProbe(listOf(registry), HubProperties())
-        val page = StatusController(EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts)), probe, releaseCheck, StandardEnvironment())
+        val probe = ConnectionProbe(listOf(registry), HubProperties(), EnvironmentAvailability(HubProperties()))
+        val page = StatusController(EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties)), probe, releaseCheck, HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment())
 
         probe.probeAllInBackground()
         val whileChecking = page.statusAsPage()
@@ -233,6 +239,7 @@ class StatusControllerTest {
             override val description = "Signs in with a shared account"
             override val type = EnvironmentType.ORACLE
             override val readOnly = true
+            override val tags = emptyList<String>()
             override fun checkReachable(): String? = throw java.sql.SQLException("ORA-01017: invalid username/password")
             override fun credentialRefusal() =
                 CredentialRefusal(Instant.parse("2026-09-29T08:00:00Z"), "ORA-01017: invalid username/password")
@@ -240,11 +247,11 @@ class StatusControllerTest {
         val registry = object : TargetRegistry {
             override fun targets(): Collection<ProbeTarget> = listOf(refusedTarget)
         }
-        val probe = ConnectionProbe(listOf(registry), HubProperties())
-        val reporter = EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts))
+        val probe = ConnectionProbe(listOf(registry), HubProperties(), EnvironmentAvailability(HubProperties()))
+        val reporter = EnvironmentStatusReporter(listOf(registry), probe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties))
 
-        val page = StatusController(reporter, probe, releaseCheck, StandardEnvironment()).statusAsPage()
-        val environment = StatusController(reporter, probe, releaseCheck, StandardEnvironment()).statusAsJson().single()
+        val page = StatusController(reporter, probe, releaseCheck, HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment()).statusAsPage()
+        val environment = StatusController(reporter, probe, releaseCheck, HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment()).statusAsJson().single()
 
         assertThat(page).contains("""<div class="banner refused">""")
             .contains("<strong>ORACLE_SHARED_DB</strong> refused its credentials")
@@ -281,7 +288,7 @@ class StatusControllerTest {
         val unanswered = ReleaseCheck("0.5.0", null, enabled = true, latestReleaseUri = URI.create("http://127.0.0.1:1/"))
             .also(ReleaseCheck::refresh)
 
-        assertThat(StatusController(reporter, connectionProbe, unanswered, StandardEnvironment()).statusAsPage())
+        assertThat(StatusController(reporter, connectionProbe, unanswered, HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment()).statusAsPage())
             .contains("""<dt>Update check</dt><dd>failed: <span class="note error">""")
     }
 
@@ -290,7 +297,7 @@ class StatusControllerTest {
     fun `the configuration file the hub was started with is named without its prefixes`() {
         val environment = MockEnvironment().withProperty("spring.config.additional-location", "optional:file:/config/application.yaml")
 
-        assertThat(StatusController(reporter, connectionProbe, releaseCheck, environment).statusAsPage())
+        assertThat(StatusController(reporter, connectionProbe, releaseCheck, HubProperties(), EnvironmentAvailability(HubProperties()), environment).statusAsPage())
             .contains("<dt>Configuration</dt><dd>/config/application.yaml</dd>")
     }
 
@@ -311,7 +318,7 @@ class StatusControllerTest {
             server.stop(0)
         }
 
-        val page = StatusController(reporter, connectionProbe, outdated, StandardEnvironment()).statusAsPage()
+        val page = StatusController(reporter, connectionProbe, outdated, HubProperties(), EnvironmentAvailability(HubProperties()), StandardEnvironment()).statusAsPage()
 
         assertThat(page)
             .contains("""<summary class="chip new">""")
@@ -327,6 +334,7 @@ class StatusControllerTest {
         override val description = "Fake $name"
         override val type = type
         override val readOnly = true
+        override val tags = emptyList<String>()
         override fun checkReachable(): String? = failure?.let { throw java.sql.SQLException(it) }
     }
 

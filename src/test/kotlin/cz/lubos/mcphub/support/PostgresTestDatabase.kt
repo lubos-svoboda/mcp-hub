@@ -6,7 +6,7 @@ import cz.lubos.mcphub.config.EnvironmentProperties
 import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.config.PoolDefaults
 import cz.lubos.mcphub.config.ProbeProperties
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.sql.DriverManager
 

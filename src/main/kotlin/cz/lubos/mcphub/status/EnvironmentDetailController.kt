@@ -41,7 +41,7 @@ class EnvironmentDetailController(
             <!doctype html>
             <html lang="en">
             <head>
-              ${pageHead("${view.name} – MCP Hub", view.state, reloadSeconds)}
+              ${pageHead(pageTitle(view.name, hubProperties), view.state, reloadSeconds)}
             </head>
             <body>
               <header>
@@ -140,6 +140,7 @@ class EnvironmentDetailController(
     private fun facts(view: EnvironmentView): List<Pair<String, String>> = listOfNotNull(
         "Type" to "${logo(view.type)}${typeLabel(view.type)}",
         if (view.type == EnvironmentType.MCP) "Tools" to toolCountPill(view.tools) else "Access" to access(view),
+        if (view.tags.isEmpty()) null else "Tags" to tagPills(view.tags),
         "Since" to time(view.since),
         view.pool?.let { "Pool" to "${it.active} active / ${it.idle} idle / ${it.total} total" },
         view.entra?.let { "Entra account" to "${escape(it.account)} ${stateBadge(it.state)}" },

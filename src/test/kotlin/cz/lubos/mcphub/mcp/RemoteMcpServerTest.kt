@@ -67,6 +67,17 @@ class RemoteMcpServerTest {
     }
 
     @Test
+    fun `a server that speaks only the oldest version of the protocol is used`() {
+        val server = serverWith(checkTime = Duration.ofSeconds(5))
+        notes.protocolVersion = "2024-11-05"
+
+        server.checkReachable()
+
+        assertThat(server.call("find_note", mapOf("text" to "x")).isError).isFalse()
+        server.close()
+    }
+
+    @Test
     fun `a call that could not even start a session leaves no doubt about a change`() {
         val server = serverWith(checkTime = Duration.ofMillis(300))
         notes.beforeAnswer = { method -> if (method == "initialize") answers.await() }

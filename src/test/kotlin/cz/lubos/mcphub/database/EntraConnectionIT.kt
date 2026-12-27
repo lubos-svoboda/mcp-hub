@@ -20,6 +20,7 @@ import cz.lubos.mcphub.support.MutableClock
 import cz.lubos.mcphub.support.PostgresTestDatabase
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
@@ -52,7 +53,7 @@ class EntraConnectionIT {
     @Test
     fun `an environment is down until the account signs in, then up`() {
         withRegistry { registry, entraAccounts ->
-            val probe = ConnectionProbe(listOf(registry), hubProperties)
+            val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
             val environment = registry.requireEnvironment(ENVIRONMENT_NAME)
 
             val startedAt = System.nanoTime()

@@ -3,6 +3,8 @@ package cz.lubos.mcphub.config
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.core.env.MapPropertySource
 import org.springframework.core.env.StandardEnvironment
 
@@ -38,6 +40,21 @@ class ConfiguredVariablesTest {
         val environment = environment(passwordSetting to "\${TEST_SALES_PASSWORD}", "TEST_SALES_PASSWORD" to "ab\${cd}ef")
 
         assertThatCode { requireEveryVariableDefined(environment) }.doesNotThrowAnyException()
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["false", "FALSE", "off", "\${TEST_ENABLED:false}"])
+    fun `a disabled environment needs no variables, the others still do`(enabled: String) {
+        val environment = environment(
+            headerSetting to "\${TEST_NOTES_API_KEY}",
+            passwordSetting to "\${TEST_SALES_PASSWORD}",
+            "mcp-hub.environments.NOTES.enabled" to enabled,
+            "mcp-hub.environments.ORACLE_SALES_DB.enabled" to "true",
+        )
+
+        assertThatThrownBy { requireEveryVariableDefined(environment) }
+            .hasMessageContaining("TEST_SALES_PASSWORD")
+            .message().doesNotContain("TEST_NOTES_API_KEY")
     }
 
     @Test

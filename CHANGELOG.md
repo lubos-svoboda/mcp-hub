@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+An existing configuration works without a change, and every environment stays on.
+
+### Added
+
+- **`name`** names the hub in the titles of its pages, so the windows of several hubs can be told apart.
+- **Switches on the status page** turn an environment off for every client. It is then not checked, its
+  connections are closed and calls on it are refused with the reason. It stays greyed in its place, and
+  *All*, *Enabled* and *Disabled* choose which environments the page shows.
+- **Profiles.** `tags` group environments and `profiles` name the groups. The profile selected on the status page
+  leaves on only the environments with one of its tags.
+- **`enabled: false`** keeps an environment in the configuration without using it. Its variables need not be
+  defined.
+- **`state-dir`** keeps the selected profile and the switches across restarts. The image uses `/state`, and
+  `compose.yaml` mounts a volume there. With `docker run`, add `-v mcp-hub-state:/state`, otherwise the choice is
+  lost when the container is replaced.
+- `list_environments` and `status.json` give the tags of each environment.
+
+### Changed
+
+- A database is first connected to by the first check instead of when its pool is created.
+- An answer of an MCP server larger than 16 MiB fails the call, a limit of the new version of the MCP library.
+- Upgraded to Spring Boot 4.2.1, Spring AI 2.1.1 with the MCP Java SDK 2.2.1, and Kotlin 2.4.21.
+
+### Fixed
+
+- Large answers of other MCP servers, such as pictures, are passed on in a fraction of a second. An answer of
+  7 MB used to take seconds and one of 16 MB half a minute.
+- The checkbox of *Raw* on the log page is visible again.
+- The status page no longer jumps to its top after a click on one of its buttons.
+- Clients are told once that the tools changed instead of once for every tool, which could also fill the log with
+  errors about a client that was not listening.
+
 ## [1.2.0] - 2026-12-23
 
 ### Added
@@ -340,7 +374,8 @@ All notable changes to this project are documented here. The format follows
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.0...v1.1.1

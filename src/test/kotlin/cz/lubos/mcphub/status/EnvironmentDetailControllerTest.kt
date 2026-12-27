@@ -12,6 +12,7 @@ import cz.lubos.mcphub.support.FakeMcpServer
 import cz.lubos.mcphub.support.MutableClock
 import cz.lubos.mcphub.support.PublishedRemoteTools
 import cz.lubos.mcphub.target.ConnectionProbe
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import cz.lubos.mcphub.tool.ToolCatalog
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -41,8 +42,8 @@ class EnvironmentDetailControllerTest {
     private val accounts = EntraAccountRegistry(hubProperties, { FakeEntraTokenClient(clock) }, clock)
     private val jiraRegistry = JiraRegistry(hubProperties)
     private val remoteTools = PublishedRemoteTools(hubProperties)
-    private val probe = ConnectionProbe(listOf(jiraRegistry, remoteTools.registry), hubProperties)
-    private val reporter = EnvironmentStatusReporter(listOf(jiraRegistry, remoteTools.registry), probe, accounts, PgpassExport(hubProperties, accounts))
+    private val probe = ConnectionProbe(listOf(jiraRegistry, remoteTools.registry), hubProperties, EnvironmentAvailability(hubProperties))
+    private val reporter = EnvironmentStatusReporter(listOf(jiraRegistry, remoteTools.registry), probe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties))
     private val toolCatalog = ToolCatalog(
         AnnotationConfigApplicationContext().apply {
             ClassPathBeanDefinitionScanner(this).apply { beanDefinitionDefaults.isLazyInit = true }.scan("cz.lubos.mcphub.tool")
@@ -146,8 +147,8 @@ class EnvironmentDetailControllerTest {
     private fun detailOf(notes: FakeMcpServer, enabledTools: List<String>): String = notes.use {
         val notesProperties = HubProperties(environments = mapOf("NOTES" to notes.environment(tools = enabledTools)))
         PublishedRemoteTools(notesProperties).use { remoteTools ->
-            val notesProbe = ConnectionProbe(listOf(remoteTools.registry), notesProperties).apply { probeAll() }
-            val notesReporter = EnvironmentStatusReporter(listOf(remoteTools.registry), notesProbe, accounts, PgpassExport(notesProperties, accounts))
+            val notesProbe = ConnectionProbe(listOf(remoteTools.registry), notesProperties, EnvironmentAvailability(notesProperties)).apply { probeAll() }
+            val notesReporter = EnvironmentStatusReporter(listOf(remoteTools.registry), notesProbe, accounts, PgpassExport(notesProperties, accounts), notesProperties, EnvironmentAvailability(notesProperties))
             EnvironmentDetailController(notesReporter, toolCatalog, remoteTools.registry, jiraRegistry, notesProbe, recentLog, notesProperties)
                 .environmentPage("NOTES")
         }

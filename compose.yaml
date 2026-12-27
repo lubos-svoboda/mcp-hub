@@ -15,6 +15,8 @@ services:
     volumes:
       # secrets.env inside it is read by the server itself at every start, so a restart picks up a change.
       - ${MCP_HUB_CONFIG:?set MCP_HUB_CONFIG to your configuration directory, see README}:/config:ro
+      # Keeps the profile and the switches chosen on the status page when the container is replaced.
+      - mcp-hub-state:/state
       # Optional, for an Entra account's pgpass-file: the directory holding the password file,
       # writable. On Windows the one PostgreSQL clients read; on Linux a directory of its own, with
       # `user: "1000:1000"` (your id -u and id -g) above so that the file belongs to you.
@@ -22,3 +24,7 @@ services:
       # Optional, for Jira attachments: a folder of the host, writable, with mcp-hub.jira.attachment-dir
       # set to /attachments and client-attachment-dir to this folder's path on the host.
       # - ${MCP_HUB_JIRA_FILES}:/attachments
+
+volumes:
+  mcp-hub-state:
+    name: mcp-hub-state

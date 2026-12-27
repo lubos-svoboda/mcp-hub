@@ -11,6 +11,7 @@ import cz.lubos.mcphub.jira.AttachmentDirectory
 import cz.lubos.mcphub.jira.JiraRegistry
 import cz.lubos.mcphub.support.FakeJira
 import cz.lubos.mcphub.support.loggedDuring
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -51,6 +52,19 @@ class LogContentTest {
         assertThat(closed[0]).contains("→ repeating_tool(text=<${SECRET.length} characters>, limit=<integer>)")
         assertThat(closed[1]).contains("ms: IllegalStateException <${"cannot take '$SECRET'".length} characters>")
         assertThat(closed).noneMatch { SECRET in it }
+    }
+
+    /** The arguments are logged before the call is refused, so the setting has to hold for a disabled environment too. */
+    @Test
+    fun `a call on an environment clients cannot use is refused before the tool runs and keeps its content out`() {
+        val closed = environment(EnvironmentType.JIRA).copy(logContent = false, enabled = false)
+        val tools = toolsLoggedWith(HubProperties(environments = mapOf("OPEN" to environment(EnvironmentType.JIRA), "CLOSED" to closed)))
+        lateinit var refusal: IllegalStateException
+
+        val lines = loggedDuring { refusal = assertThrows<IllegalStateException> { tools.repeat("CLOSED", SECRET, 5) } }
+
+        assertThat(refusal).hasMessageContaining("disabled in the configuration")
+        assertThat(lines).hasSize(2).noneMatch { SECRET in it }
     }
 
     @Test
@@ -114,7 +128,7 @@ class LogContentTest {
         EnvironmentProperties(description = "Test environment", type = type, url = "https://environment.example.internal")
 
     private fun toolsLoggedWith(hubProperties: HubProperties): RepeatingTools =
-        AspectJProxyFactory(RepeatingTools()).apply { addAspect(ToolCallAspect(ToolCallLog(hubProperties))) }.getProxy()
+        AspectJProxyFactory(RepeatingTools()).apply { addAspect(ToolCallAspect(ToolCallLog(hubProperties), EnvironmentAvailability(hubProperties))) }.getProxy()
 
     private companion object {
         const val SECRET = "the-words-of-the-note"

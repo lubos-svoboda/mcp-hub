@@ -21,6 +21,7 @@ class DatabaseEnvironment(
     override val description: String get() = settings.description
     override val type: EnvironmentType get() = settings.type
     override val readOnly: Boolean get() = settings.readOnly
+    override val tags: List<String> get() = settings.tags
 
     override fun checkReachable(): String? {
         val validationTimeoutSeconds = settings.pool.validationTimeoutSeconds.toInt()
@@ -69,6 +70,15 @@ class DatabaseEnvironment(
 
     override fun allowOneSignInAttempt() {
         credentialGuard?.allowOneAttempt()
+    }
+
+    override fun becameUnavailable() {
+        dataSource.minimumIdle = 0
+        dataSource.hikariPoolMXBean?.softEvictConnections()
+    }
+
+    override fun becameAvailable() {
+        dataSource.minimumIdle = settings.pool.minimumIdle
     }
 
     fun poolUsage(): PoolUsage? =

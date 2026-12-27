@@ -45,7 +45,7 @@ class ConnectionProbeTest {
     @Test
     fun `an environment is reported as connecting until the first probe runs`() {
         EnvironmentRegistry(hubProperties).use { registry ->
-            val status = ConnectionProbe(listOf(registry), hubProperties).statusOf(ENVIRONMENT_NAME)
+            val status = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties)).statusOf(ENVIRONMENT_NAME)
 
             assertThat(status?.connectionState).isEqualTo(ConnectionState.CONNECTING)
         }
@@ -54,7 +54,7 @@ class ConnectionProbeTest {
     @Test
     fun `an unreachable environment goes down with a reason and keeps the time it started`() {
         EnvironmentRegistry(hubProperties).use { registry ->
-            val probe = ConnectionProbe(listOf(registry), hubProperties)
+            val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
 
             probe.probeAll()
             val afterFirstProbe = probe.statusOf(ENVIRONMENT_NAME)
@@ -73,7 +73,7 @@ class ConnectionProbeTest {
     @Test
     fun `a failure reason never carries the password`() {
         EnvironmentRegistry(hubProperties).use { registry ->
-            val probe = ConnectionProbe(listOf(registry), hubProperties)
+            val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
             probe.probeAll()
 
             assertThat(probe.statusOf(ENVIRONMENT_NAME)?.lastError).doesNotContain(PASSWORD)
@@ -91,7 +91,7 @@ class ConnectionProbeTest {
         val registry = object : TargetRegistry {
             override fun targets(): Collection<ProbeTarget> = listOf(slowTarget, fastTarget)
         }
-        val probe = ConnectionProbe(listOf(registry), hubProperties)
+        val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
 
         probe.probeAll()
 
@@ -104,7 +104,7 @@ class ConnectionProbeTest {
         val registry = object : TargetRegistry {
             override fun targets(): Collection<ProbeTarget> = listOf(StubTarget("FIRST_DB") {}, StubTarget("SECOND_DB") {})
         }
-        val probe = ConnectionProbe(listOf(registry), hubProperties)
+        val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
 
         probe.probeInBackground("FIRST_DB")
         probe.awaitIdle()
@@ -125,7 +125,7 @@ class ConnectionProbeTest {
         val lines = ListAppender<ILoggingEvent>().apply { start() }
         probeLogger.addAppender(lines)
         try {
-            ConnectionProbe(listOf(registry), hubProperties).probeAll()
+            ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties)).probeAll()
         } finally {
             probeLogger.detachAppender(lines)
         }
@@ -140,14 +140,63 @@ class ConnectionProbeTest {
             )
     }
 
+    @Test
+    fun `an environment switched off is not checked, not even when asked for, and is checked at once when it returns`() {
+        var checks = 0
+        val target = StubTarget(ENVIRONMENT_NAME) { checks++ }
+        val availability = EnvironmentAvailability(hubProperties)
+        val probe = ConnectionProbe(listOf(registryOf(target)), hubProperties, availability)
+
+        availability.switchOff(ENVIRONMENT_NAME)
+        probe.probeAll()
+
+        assertThat(checks).isZero()
+        assertThat(target.releases).isEqualTo(1)
+        assertThrows<IllegalArgumentException> { probe.probeInBackground(ENVIRONMENT_NAME) }
+
+        availability.switchOn(ENVIRONMENT_NAME)
+        probe.awaitIdle()
+
+        assertThat(checks).isEqualTo(1)
+        assertThat(target.returns).isEqualTo(1)
+        assertThat(probe.statusOf(ENVIRONMENT_NAME)?.connectionState).isEqualTo(ConnectionState.UP)
+    }
+
+    /** The check may have opened a connection after the environment let go of those it had. */
+    @Test
+    fun `an environment switched off during its check lets go once more afterwards`() {
+        val availability = EnvironmentAvailability(hubProperties)
+        val target = StubTarget(ENVIRONMENT_NAME) { availability.switchOff(ENVIRONMENT_NAME) }
+
+        ConnectionProbe(listOf(registryOf(target)), hubProperties, availability).probeAll()
+
+        assertThat(target.releases).isEqualTo(2)
+    }
+
+    private fun registryOf(target: ProbeTarget) = object : TargetRegistry {
+        override fun targets(): Collection<ProbeTarget> = listOf(target)
+    }
+
     private class StubTarget(override val name: String, private val check: () -> Unit) : ProbeTarget {
+        var releases = 0
+        var returns = 0
+
         override val description: String = "Stub"
         override val type: EnvironmentType = EnvironmentType.POSTGRESQL
         override val readOnly: Boolean = true
+        override val tags = emptyList<String>()
 
         override fun checkReachable(): String? {
             check()
             return null
+        }
+
+        override fun becameUnavailable() {
+            releases++
+        }
+
+        override fun becameAvailable() {
+            returns++
         }
     }
 

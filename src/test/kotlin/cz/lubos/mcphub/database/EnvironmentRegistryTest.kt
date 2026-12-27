@@ -33,6 +33,21 @@ class EnvironmentRegistryTest {
     }
 
     @Test
+    fun `a disabled environment is not built, so it needs no password`() {
+        val withoutPassword = EnvironmentProperties(
+            description = "Example database",
+            type = EnvironmentType.POSTGRESQL,
+            url = "jdbc:postgresql://localhost:1/example",
+            username = "user",
+        )
+        assertThrows<IllegalStateException> { EnvironmentRegistry(HubProperties(environments = mapOf("ARCHIVE_DB" to withoutPassword))) }
+
+        EnvironmentRegistry(HubProperties(environments = mapOf("ARCHIVE_DB" to withoutPassword.copy(enabled = false)))).use { registry ->
+            assertThat(registry.names).isEmpty()
+        }
+    }
+
+    @Test
     fun `an Oracle environment cannot sign in with Entra`() {
         val failure = refused(
             entraEnvironment().copy(type = EnvironmentType.ORACLE, url = "jdbc:oracle:thin:@//localhost:1/example"),

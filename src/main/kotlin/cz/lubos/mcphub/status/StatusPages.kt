@@ -1,6 +1,7 @@
 package cz.lubos.mcphub.status
 
 import cz.lubos.mcphub.config.EnvironmentType
+import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.entra.EntraAccountState
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
@@ -13,6 +14,8 @@ import java.util.UUID
 /** While a check runs the outcome is seconds away, so the pages update quickly until it is known. */
 private const val RELOAD_SECONDS_WHILE_CHECKING = 2
 private const val RELOAD_SECONDS = 10
+
+private const val PRODUCT_NAME = "MCP Hub"
 
 /**
  * Differs after every restart of the hub, so an open page sees that the hub may now run another version
@@ -115,6 +118,17 @@ internal fun favicon(state: ConnectionState): String {
     val encoded = svg.replace("#", "%23").replace("<", "%3C").replace(">", "%3E")
     return """<link rel="icon" id="favicon" href="data:image/svg+xml,$encoded">"""
 }
+
+/** Every page names its hub, so the windows of several hubs can be told apart. */
+internal fun pageTitle(page: String, hubProperties: HubProperties) = "$page – ${hubName(hubProperties) ?: PRODUCT_NAME}"
+
+internal fun statusPageTitle(hubProperties: HubProperties) =
+    hubName(hubProperties)?.let { statusHeading(hubProperties) } ?: "$PRODUCT_NAME status"
+
+internal fun statusHeading(hubProperties: HubProperties) =
+    hubName(hubProperties)?.let { "$it – $PRODUCT_NAME" } ?: PRODUCT_NAME
+
+private fun hubName(hubProperties: HubProperties): String? = hubProperties.name?.takeIf(String::isNotBlank)
 
 /** Without script the page reloads itself; with it, [LIVE_UPDATE_SCRIPT] updates it in place instead. */
 internal fun pageHead(title: String, state: ConnectionState, reloadSeconds: Int) =
@@ -258,6 +272,11 @@ internal const val STATUS_PAGE_STYLE = """
     .badge.connecting, .badge.signed_out { color: var(--wait); background: var(--wait-bg); }
     .pill { font-size: .8em; padding: 0 .45rem; border-radius: 4px; background: var(--surface); color: var(--muted);
       white-space: nowrap; }
+    .pill.tag { border: 1px solid var(--border); background: none; }
+    button.toggle { width: 2.1rem; height: 1.2rem; padding: 0 .15rem; border-radius: 999px; background: var(--control); }
+    button.toggle::before { content: ""; width: .75rem; height: .75rem; border-radius: 50%; background: var(--muted); }
+    button.toggle[aria-checked=true] { justify-content: flex-end; background: var(--up); border-color: var(--up); }
+    button.toggle[aria-checked=true]::before { background: var(--page); }
     .pill.write { background: var(--write-bg); color: var(--write); }
     /* The log page takes the whole width of the window; the text above the list stays narrow enough to read. */
     body.wide { max-width: none; }
@@ -265,13 +284,13 @@ internal const val STATUS_PAGE_STYLE = """
     .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin: 1.5rem 0 .6rem; }
     .toolbar h2 { margin: 0; }
     .toolbar input[type=search] { margin-left: auto; }
-    .switch { display: inline-flex; border: 1px solid var(--control-border); border-radius: 6px; overflow: hidden; }
-    .switch label { padding: .3rem .8rem; color: var(--muted); cursor: pointer; }
-    .switch label + label { border-left: 1px solid var(--control-border); }
-    .switch label:hover { background: var(--hover); }
-    .switch label:has(:checked) { background: var(--control); color: var(--text); font-weight: 600; }
-    .switch label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
-    .switch input { position: absolute; opacity: 0; pointer-events: none; }
+    div.switch { display: inline-flex; border: 1px solid var(--control-border); border-radius: 6px; overflow: hidden; }
+    div.switch label { padding: .3rem .8rem; color: var(--muted); cursor: pointer; }
+    div.switch label + label { border-left: 1px solid var(--control-border); }
+    div.switch label:hover { background: var(--hover); }
+    div.switch label:has(:checked) { background: var(--control); color: var(--text); font-weight: 600; }
+    div.switch label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: -2px; }
+    div.switch input { position: absolute; opacity: 0; pointer-events: none; }
     .account { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; margin: 0 0 .5rem;
       padding: .5rem .8rem; border: 1px solid var(--border); border-radius: 10px; }
     .account .action { margin-left: auto; }
@@ -285,7 +304,7 @@ internal const val STATUS_PAGE_STYLE = """
     details.kind > summary { display: flex; align-items: center; gap: .6rem; padding: .5rem .8rem;
       background: var(--surface); cursor: pointer; list-style: none; }
     details.kind > summary::-webkit-details-marker { display: none; }
-    details.kind > summary .badge { margin-right: auto; }
+    details.kind > summary > .moves, details.kind > summary > .moves[hidden] + .chevron { margin-left: auto; }
     details.kind > summary .chevron { transition: transform .15s; }
     details.kind:not([open]) > summary .chevron { transform: rotate(-90deg); }
     .kind-name { font-weight: 600; }
@@ -309,6 +328,10 @@ internal const val STATUS_PAGE_STYLE = """
     a.environment:hover { text-decoration: underline; }
     .description { color: var(--muted); font-size: .85em; }
     td.state { white-space: nowrap; }
+    tr.unavailable td.state { white-space: normal; }
+    tr.unavailable td { color: var(--muted); }
+    tr.unavailable td:not(.availability) > * { opacity: .7; }
+    span.environment { font-weight: 600; }
     td.state form { display: inline-block; vertical-align: middle; margin-left: .3rem; }
     td.go { color: var(--muted); }
     table.environments { table-layout: fixed; }
@@ -316,11 +339,15 @@ internal const val STATUS_PAGE_STYLE = """
     table.environments col.since { width: 8rem; }
     table.environments col.access { width: 9.5rem; }
     table.environments col.go { width: 2rem; }
+    table.environments col.availability { width: 5.5rem; }
     table.environments td:first-child { overflow-wrap: anywhere; }
     table.environments .note.error { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     @media (max-width: 48rem) {
       table.environments col.since, table.environments col.access,
-      table.environments tr > :nth-child(3), table.environments tr > :nth-child(4) { display: none; }
+      table.environments tr > .since, table.environments tr > .access { display: none; }
+    }
+    @media (max-width: 30rem) {
+      table.environments col.availability { width: 4rem; }
     }
     header form.check { margin-left: auto; }
     p.lead { color: var(--muted); margin: 0 0 1rem; }
@@ -352,6 +379,19 @@ internal const val STATUS_PAGE_STYLE = """
       max-height: 20rem; overflow: auto; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: 8px;
       background: var(--page); box-shadow: 0 6px 20px rgb(0 0 0 / .18); }
     details.multiselect label { display: flex; align-items: center; gap: .4rem; padding: .15rem 0; white-space: nowrap; cursor: pointer; }
+    form.panel { display: grid; grid-template-columns: 1em max-content max-content max-content; gap: 0 .8rem; }
+    button.profile { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding: .3rem .4rem;
+      border: 0; background: none; text-align: left; }
+    button.profile:hover { background: var(--hover); }
+    button.profile[aria-current] .name { font-weight: 600; }
+    button.profile .takes, button.profile .count { color: var(--muted); }
+    button.profile .count { text-align: right; }
+    @media (max-width: 48rem) {
+      .toolbar:has(#profile) { position: relative; }
+      #profile { position: static; }
+      #profile .panel { right: 0; min-width: 0; grid-template-columns: 1em max-content minmax(0, 1fr) max-content; }
+      button.profile .takes { white-space: normal; }
+    }
     /* Every row is equally high, so the script knows which lines are in view from the scroll position alone. */
     .log { --row: 28px; position: relative; border: 1px solid var(--border); border-radius: 8px; font-size: .9em; }
     .log-head, .log-row { display: grid; grid-template-columns: 7.5em 4.5em minmax(0, 1fr); gap: 0 .8rem; padding: 0 .7rem; align-items: center; }

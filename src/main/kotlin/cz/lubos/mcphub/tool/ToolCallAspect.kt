@@ -2,6 +2,7 @@ package cz.lubos.mcphub.tool
 
 import cz.lubos.mcphub.logging.taggedWithEnvironment
 import cz.lubos.mcphub.query.WriteResult
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.aspectj.lang.ProceedingJoinPoint
 import org.aspectj.lang.annotation.Around
 import org.aspectj.lang.annotation.Aspect
@@ -10,19 +11,25 @@ import org.springframework.ai.mcp.annotation.McpTool
 import org.springframework.stereotype.Component
 
 /**
- * Wraps every call of the hub's own tools. It logs the call and makes sure a failure leaves in a
- * shape the protocol can report back.
+ * Wraps every call of the hub's own tools. It logs the call, refuses one on an environment clients cannot use
+ * and makes sure a failure leaves in a shape the protocol can report back.
  */
 @Aspect
 @Component
-class ToolCallAspect(private val toolCallLog: ToolCallLog) {
+class ToolCallAspect(
+    private val toolCallLog: ToolCallLog,
+    private val environmentAvailability: EnvironmentAvailability,
+) {
 
     @Around("@annotation(org.springframework.ai.mcp.annotation.McpTool)")
     fun aroundToolCall(joinPoint: ProceedingJoinPoint): Any? {
         val call = ToolCall(toolName(joinPoint), environmentArgument(joinPoint), namedArguments(joinPoint))
         return taggedWithEnvironment(call.environment) {
             try {
-                toolCallLog.logged(call, { CallOutcome.Succeeded(describeResult(it)) }) { joinPoint.proceed() }
+                toolCallLog.logged(call, { CallOutcome.Succeeded(describeResult(it)) }) {
+                    call.environment?.let(environmentAvailability::requireAvailable)
+                    joinPoint.proceed()
+                }
             } catch (failure: Throwable) {
                 throw reportable(failure)
             }

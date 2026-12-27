@@ -11,6 +11,7 @@ import cz.lubos.mcphub.logging.RecentLog
 import cz.lubos.mcphub.support.FakeEntraTokenClient
 import cz.lubos.mcphub.support.MutableClock
 import cz.lubos.mcphub.target.ConnectionProbe
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -31,8 +32,8 @@ class LogControllerTest {
     private val clock = MutableClock()
     private val accounts = EntraAccountRegistry(hubProperties, { FakeEntraTokenClient(clock) }, clock)
     private val jiraRegistry = JiraRegistry(hubProperties)
-    private val probe = ConnectionProbe(listOf(jiraRegistry), hubProperties)
-    private val reporter = EnvironmentStatusReporter(listOf(jiraRegistry), probe, accounts, PgpassExport(hubProperties, accounts))
+    private val probe = ConnectionProbe(listOf(jiraRegistry), hubProperties, EnvironmentAvailability(hubProperties))
+    private val reporter = EnvironmentStatusReporter(listOf(jiraRegistry), probe, accounts, PgpassExport(hubProperties, accounts), hubProperties, EnvironmentAvailability(hubProperties))
     private val recentLog = RecentLog(hubProperties.log)
     private val controller = LogController(reporter, probe, recentLog, hubProperties)
     private val time = Instant.parse("2026-12-10T08:00:00Z")

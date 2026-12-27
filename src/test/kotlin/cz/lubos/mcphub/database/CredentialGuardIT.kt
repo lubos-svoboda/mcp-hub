@@ -5,6 +5,7 @@ import cz.lubos.mcphub.support.OracleTestDatabase
 import cz.lubos.mcphub.support.PostgresTestDatabase
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.params.ParameterizedTest
@@ -29,7 +30,7 @@ class CredentialGuardIT {
             if (environmentName == OracleTestDatabase.ENVIRONMENT_NAME) OracleTestDatabase.hubProperties() else PostgresTestDatabase.hubProperties(),
         )
         EnvironmentRegistry(hubProperties).use { registry ->
-            val probe = ConnectionProbe(listOf(registry), hubProperties)
+            val probe = ConnectionProbe(listOf(registry), hubProperties, EnvironmentAvailability(hubProperties))
             val environment = requireNotNull(registry.find(environmentName))
 
             repeat(3) { probe.probeAll() }

@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.logging.ENVIRONMENT_MDC_KEY
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest
 import org.junit.jupiter.api.Test
 import org.springframework.ai.mcp.annotation.McpTool
@@ -49,7 +50,7 @@ open class EnvironmentTools {
 class ToolCallAspectTest {
 
     private val tools = AspectJProxyFactory(FailingTools())
-        .apply { addAspect(ToolCallAspect(ToolCallLog(HubProperties()))) }
+        .apply { addAspect(ToolCallAspect(ToolCallLog(HubProperties()), EnvironmentAvailability(HubProperties()))) }
         .getProxy<FailingTools>()
 
     @Test
@@ -68,7 +69,7 @@ class ToolCallAspectTest {
     }
 
     private val environmentTools = AspectJProxyFactory(EnvironmentTools())
-        .apply { addAspect(ToolCallAspect(ToolCallLog(HubProperties()))) }
+        .apply { addAspect(ToolCallAspect(ToolCallLog(HubProperties()), EnvironmentAvailability(HubProperties()))) }
         .getProxy<EnvironmentTools>()
 
     /** The log pattern shows it as [ORACLE_SALES_DB], so the lines of one call say where it went. */

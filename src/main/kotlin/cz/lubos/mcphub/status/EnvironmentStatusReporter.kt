@@ -1,6 +1,7 @@
 package cz.lubos.mcphub.status
 
 import cz.lubos.mcphub.config.EnvironmentType
+import cz.lubos.mcphub.config.HubProperties
 import cz.lubos.mcphub.database.DatabaseEnvironment
 import cz.lubos.mcphub.database.PoolUsage
 import cz.lubos.mcphub.entra.EntraAccount
@@ -11,8 +12,10 @@ import cz.lubos.mcphub.mcp.OfferedToolState
 import cz.lubos.mcphub.mcp.RemoteMcpServer
 import cz.lubos.mcphub.target.ConnectionProbe
 import cz.lubos.mcphub.target.ConnectionState
+import cz.lubos.mcphub.target.EnvironmentAvailability
 import cz.lubos.mcphub.target.ProbeTarget
 import cz.lubos.mcphub.target.TargetRegistry
+import cz.lubos.mcphub.target.Unavailability
 import org.springframework.stereotype.Component
 
 data class EnvironmentView(
@@ -35,6 +38,17 @@ data class EnvironmentView(
     val credentialRefusal: CredentialRefusalView?,
     /** What an MCP server tells its clients about using its tools; null for every other type. */
     val instructions: String?,
+    /** What the user says the environment belongs to, such as prod. */
+    val tags: List<String>,
+)
+
+/** A configured environment clients cannot use. */
+data class UnavailableEnvironmentView(
+    val name: String,
+    val description: String,
+    val type: EnvironmentType,
+    val tags: List<String>,
+    val unavailability: Unavailability,
 )
 
 data class ToolCountView(
@@ -73,9 +87,21 @@ class EnvironmentStatusReporter(
     private val connectionProbe: ConnectionProbe,
     private val entraAccountRegistry: EntraAccountRegistry,
     private val pgpassExport: PgpassExport,
+    private val hubProperties: HubProperties,
+    private val environmentAvailability: EnvironmentAvailability,
 ) {
 
-    fun report(): List<EnvironmentView> = registries.flatMap(TargetRegistry::targets).map(::describe)
+    /** The environments clients can use. */
+    fun report(): List<EnvironmentView> =
+        registries.flatMap(TargetRegistry::targets).filter { environmentAvailability.isAvailable(it.name) }.map(::describe)
+
+    /** The others, in the order of the configuration. */
+    fun unavailableEnvironments(): List<UnavailableEnvironmentView> =
+        hubProperties.environments.mapNotNull { (name, environment) ->
+            environmentAvailability.unavailability(name)?.let { unavailability ->
+                UnavailableEnvironmentView(name, environment.description, environment.type, environment.tags, unavailability)
+            }
+        }
 
     fun entraAccounts(): List<EntraAccountView> = entraAccountRegistry.all().map(::describe)
 
@@ -105,6 +131,7 @@ class EnvironmentStatusReporter(
                 CredentialRefusalView(refusal.refusedAt.toString(), refusal.reason)
             },
             instructions = (target as? RemoteMcpServer)?.instructions,
+            tags = target.tags,
         )
     }
 
