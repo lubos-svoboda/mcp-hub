@@ -626,6 +626,7 @@ want and restart the hub.
 - The tools are read again on every check, so the server may start after the hub, and connected clients are
   told when its tools change. A check waits at most 10 seconds.
 - While the server cannot be reached, its tools stay published and a call fails with the reason.
+- An answer larger than 16 MiB fails the call, a limit of the MCP library.
 - The hub never repeats a call. When no answer comes in time, the error says that the change may have
   been made all the same.
 - `list_environments` passes on the instructions the server gives its clients.
@@ -808,7 +809,7 @@ was already known to be down, the error adds since when and why.
 
 ## Status page
 
-![Status page: the Entra account WORK signed out and offering to sign in, then one section per kind of environment with its logo and how many are down; PostgreSQL and Grafana unfolded with each environment's state, since when it holds and access, two PostgreSQL databases up and an Azure database down until the sign-in, and the other kinds folded](docs/status-page.png)
+![Status page with the profile production selected: the Entra account WORK signed out and offering to sign in, then one section per kind of environment with its logo and how many are down or disabled; every environment with its tags, state, since when it holds, access and switch, and three kinds of greyed rows: disabled in the configuration, not in the profile, and switched off](docs/status-page.png)
 
 | Address | Content |
 |---|---|
@@ -817,7 +818,7 @@ was already known to be down, the error adds since when and why.
 | `/status/log` | The [log](#logging), newest first, with filters by text, level, environment and client. A click on a line shows it whole, *Raw* as the console writes it, and *Copy* copies the lines the filters leave. |
 | `/status/environment/<name>` | One environment. *Tools* lists its tools with their descriptions and parameters, for an MCP server also which are enabled. *Log* has its lines only; `#log` at the end of the address opens it. |
 
-![Detail of the read-only PostgreSQL environment POSTGRES_CATALOG_DB: up, its type, access, since when and pool usage, then its tools, the writing one marked unavailable, and run_sql_query opened to its description and parameters](docs/environment-detail.png)
+![Detail of the read-only PostgreSQL environment POSTGRES_CATALOG_DB: up, its type, access, tags, since when and pool usage, then the tabs Tools and Log; among its tools the writing one is marked unavailable and run_sql_query is opened to its description and parameters](docs/environment-detail.png)
 
 The pages update themselves, and new lines of the log appear at once. The browser tab's icon turns red
 while any environment is down. The arrows in the header of a kind move it up or down, and the browser
@@ -842,6 +843,8 @@ By default every environment is on. Two things on the page change that:
 - **The profile** leaves on only the environments with one of its tags. The menu says which tags those are and
   how many environments have them. It shows when the configuration defines a [profile](#tags-and-profiles).
   An environment switched off stays off in every profile.
+
+  ![Menu of profiles: All with every environment, development tagged dev or test, and production tagged prod, which is selected, each with its number of environments](docs/profile-menu.png)
 
 Both hold at once and for every client. An environment that is off:
 
@@ -977,7 +980,7 @@ docker rm -f mcp-hub
 
 Then run the `docker run` command from the quick start again. The volume `mcp-hub-state` keeps what was
 [chosen on the status page](#choosing-the-environments); without it the choice is lost with the container. Name a version such as
-`ghcr.io/lubos-svoboda/mcp-hub:0.1.1` instead to stay on one release.
+`ghcr.io/lubos-svoboda/mcp-hub:1.3.0` instead to stay on one release.
 
 ### Docker Compose
 
@@ -994,7 +997,7 @@ docker compose up -d --build   # or an image built from the source
 On Windows, create `.env` by hand and write the path with forward slashes, for example
 `MCP_HUB_CONFIG=C:/Users/you/.mcp-hub`; see [`.env.example`](.env.example). Without
 `MCP_HUB_VERSION` in `.env`, Compose runs the newest release, and `docker compose pull` followed
-by `docker compose up -d` moves to a newer one. Set `MCP_HUB_VERSION`, for example to `0.1.1`, to
+by `docker compose up -d` moves to a newer one. Set `MCP_HUB_VERSION`, for example to `1.3.0`, to
 stay on one release until you change it.
 
 Either way, the published port is bound to `127.0.0.1`, so nothing outside the machine can reach
