@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A failing renewal of an Entra access token is logged once and once more when it works again, instead of for every
+  waiting connection, which wrote over a hundred lines within seconds of a lost network.
+
 ## [1.3.0] - 2026-12-27
 
 An existing configuration works without a change, and every environment stays on.

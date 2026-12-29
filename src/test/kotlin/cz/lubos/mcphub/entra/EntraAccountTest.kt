@@ -5,6 +5,7 @@ import cz.lubos.mcphub.support.FakeEntraTokenClient
 import cz.lubos.mcphub.support.FakeEntraTokenClient.Companion.TENANT_ID
 import cz.lubos.mcphub.support.FakeEntraTokenClient.Companion.USER
 import cz.lubos.mcphub.support.MutableClock
+import cz.lubos.mcphub.support.loggedDuring
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -130,6 +131,26 @@ class EntraAccountTest {
         clock.advance(Duration.ofMinutes(4))
         val failure = assertThrows<IllegalStateException> { account.accessToken() }
         assertThat(failure.message).contains("expired access token")
+    }
+
+    @Test
+    fun `an outage of Entra is logged once and its end once, however often a connection asks`() {
+        val account = signedIn()
+        clock.advance(Duration.ofMinutes(61))
+
+        val lines = loggedDuring {
+            repeat(2) {
+                tokenClient.refreshFailure = IOException("login.microsoftonline.com unreachable")
+                repeat(5) { assertThrows<IllegalStateException> { account.accessToken() } }
+                tokenClient.refreshFailure = null
+                account.accessToken()
+                clock.advance(Duration.ofMinutes(61))
+            }
+        }
+
+        val failed = "Entra account WORK could not renew its OPEN_SOURCE_DATABASES access token: login.microsoftonline.com unreachable"
+        val recovered = "Entra account WORK renews its OPEN_SOURCE_DATABASES access token again"
+        assertThat(lines).containsExactly(failed, recovered, failed, recovered)
     }
 
     @Test

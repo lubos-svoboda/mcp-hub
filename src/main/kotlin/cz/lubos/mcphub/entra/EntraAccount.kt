@@ -44,6 +44,12 @@ class EntraAccount(
     /** One token per resource; the sign-in brings the first, the others are fetched when first asked for. */
     private val tokens = ConcurrentHashMap<EntraResource, EntraToken>()
 
+    /**
+     * Resources whose renewal failed last time. Every waiting connection tries again, so only the first failure
+     * and the recovery are logged. Guarded by [lock].
+     */
+    private val failingRenewals = mutableSetOf<EntraResource>()
+
     @Volatile
     private var status = EntraAccountStatus(EntraAccountState.SIGNED_OUT)
 
@@ -63,6 +69,7 @@ class EntraAccount(
             refuseUnexpected(signedIn)
 
             tokens.clear()
+            failingRenewals.clear()
             tokens[EntraResource.OPEN_SOURCE_DATABASES] = signedIn
             status = EntraAccountStatus(
                 state = EntraAccountState.SIGNED_IN,
@@ -123,6 +130,9 @@ class EntraAccount(
                     lastRefresh = clock.instant(),
                     lastError = null,
                 )
+                if (failingRenewals.remove(resource)) {
+                    logger.info("Entra account {} renews its {} access token again", name, resource)
+                }
                 logger.debug("Entra account {} renewed its {} access token until {}", name, resource, renewed.expiresAt)
             }
         } catch (failure: EntraSignInRequiredException) {
@@ -137,7 +147,9 @@ class EntraAccount(
         } catch (failure: Exception) {
             // Entra may be unreachable for a moment; the token still in hand serves until it expires.
             status = status.copy(lastError = "Refresh failed: ${failure.message}")
-            logger.warn("Entra account {} could not renew its access token: {}", name, failure.message)
+            if (failingRenewals.add(resource)) {
+                logger.warn("Entra account {} could not renew its {} access token: {}", name, resource, failure.message)
+            }
             when {
                 current != null && current.expiresAt.isAfter(clock.instant()) -> current
                 current == null -> throw IllegalStateException(
