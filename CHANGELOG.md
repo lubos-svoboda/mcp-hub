@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-29
+
 ### Fixed
 
 - A failing renewal of an Entra access token is logged once and once more when it works again, instead of for every
@@ -379,7 +381,8 @@ An existing configuration works without a change, and every environment stays on
 - Versions come from git tags; images for `linux/amd64` and `linux/arm64` are published to
   `ghcr.io/lubos-svoboda/mcp-hub`.
 
-[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/lubos-svoboda/mcp-hub/compare/v1.1.1...v1.1.2
